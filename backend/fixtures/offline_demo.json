@@ -1,0 +1,44 @@
+{
+  "_note": "Offline demo data. The six papers are real (checked arXiv ids). Evidence texts are short summaries written by the team, not quotes. Every session run from this file is labeled offline_demo and must never be shown as live research.",
+  "question": "How do multi-agent AI systems improve research quality compared with single-agent LLM systems, and what limitations remain?",
+  "planner": {
+    "objective": "Compare research quality of multi-agent and single-agent LLM systems and list remaining limitations.",
+    "subquestions": [
+      {"id": "SQ1", "text": "Do multi-agent setups improve factual accuracy over a single model?", "queries": [{"text": "multi-agent debate factual accuracy language models", "api": "any"}]},
+      {"id": "SQ2", "text": "How are agent teams structured and coordinated?", "queries": [{"text": "multi-agent conversation framework LLM", "api": "any"}]},
+      {"id": "SQ3", "text": "What limits and costs remain?", "queries": [{"text": "LLM self-correction limitations", "api": "any"}, {"text": "LLM multi-agent survey challenges", "api": "any"}]}
+    ],
+    "constraints": ["Peer-reviewed or preprint sources from 2020 onward", "Abstract-level evidence only"],
+    "order": ["SQ1", "SQ3", "SQ2"]
+  },
+  "sources": [
+    {"id": "S1", "title": "Improving Factuality and Reasoning in Language Models through Multiagent Debate", "authors": ["Yilun Du", "Shuang Li", "Antonio Torralba", "Joshua B. Tenenbaum", "Igor Mordatch"], "year": 2023, "source_type": "preprint", "arxiv_id": "2305.14325", "url": "https://arxiv.org/abs/2305.14325", "access": "abstract", "subquestion_ids": ["SQ1"]},
+    {"id": "S2", "title": "Encouraging Divergent Thinking in Large Language Models through Multi-Agent Debate", "authors": ["Tian Liang", "et al."], "year": 2023, "source_type": "preprint", "arxiv_id": "2305.19118", "url": "https://arxiv.org/abs/2305.19118", "access": "abstract", "subquestion_ids": ["SQ1"]},
+    {"id": "S6", "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks", "authors": ["Patrick Lewis", "et al."], "year": 2020, "source_type": "preprint", "arxiv_id": "2005.11401", "url": "https://arxiv.org/abs/2005.11401", "access": "abstract", "subquestion_ids": ["SQ1"]},
+    {"id": "S3", "title": "AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent Conversation", "authors": ["Qingyun Wu", "et al."], "year": 2023, "source_type": "preprint", "arxiv_id": "2308.08155", "url": "https://arxiv.org/abs/2308.08155", "access": "abstract", "subquestion_ids": ["SQ2"]},
+    {"id": "S5", "title": "Large Language Model based Multi-Agents: A Survey of Progress and Challenges", "authors": ["Taicheng Guo", "et al."], "year": 2024, "source_type": "preprint", "arxiv_id": "2402.01680", "url": "https://arxiv.org/abs/2402.01680", "access": "abstract", "subquestion_ids": ["SQ2", "SQ3"]},
+    {"id": "S4", "title": "Large Language Models Cannot Self-Correct Reasoning Yet", "authors": ["Jie Huang", "et al."], "year": 2023, "source_type": "preprint", "arxiv_id": "2310.01798", "url": "https://arxiv.org/abs/2310.01798", "access": "abstract", "subquestion_ids": ["SQ3"]}
+  ],
+  "evidence": {
+    "S1": [{"id": "E1", "subquestion_id": "SQ1", "text": "Several model instances that debate over rounds reached higher factual accuracy and reasoning scores than a single instance."}],
+    "S2": [{"id": "E2", "subquestion_id": "SQ1", "text": "Debate between agents helps a model move away from an early wrong answer instead of repeating it."}],
+    "S6": [{"id": "E6", "subquestion_id": "SQ1", "text": "Grounding generation in retrieved documents improved results on knowledge-intensive tasks."}],
+    "S3": [],
+    "S5": [{"id": "E4", "subquestion_id": "SQ3", "text": "The survey lists evaluation, error spread between agents and cost as open challenges."}],
+    "S4": [{"id": "E5", "subquestion_id": "SQ3", "text": "Without outside feedback, models often fail to improve their reasoning by self-correction."}]
+  },
+  "claims": [
+    {"id": "C1", "text": "Structured multi-agent debate can improve factual accuracy over a single model.", "subquestion_id": "SQ1", "evidence_for": ["E1", "E2", "E6"], "evidence_against": []},
+    {"id": "C2", "text": "Agents can reliably correct each other's reasoning errors.", "subquestion_id": "SQ3", "evidence_for": ["E2"], "evidence_against": ["E5"]},
+    {"id": "C3", "text": "Multi-agent research systems lower the total cost of research.", "subquestion_id": "SQ3", "evidence_for": ["E4"], "evidence_against": []}
+  ],
+  "synthesis": {
+    "title": "Do multi-agent systems make AI research better?",
+    "sections": [
+      {"id": "R1", "title": "Summary", "body_markdown": "The retrieved sources support one narrow claim: letting several model instances debate an answer can improve factual accuracy on benchmark tasks [S1] [S2]. Whether agents reliably correct each other is contested [S2] [S4], and evidence on cost is insufficient."},
+      {"id": "R2", "title": "Key findings", "body_markdown": "Debate between agents improved factual accuracy compared with a single model in the reported experiments [S1], partly by stopping a model from repeating an early wrong answer [S2]. Grounding answers in retrieved documents also helps [S6]."},
+      {"id": "R3", "title": "Where sources disagree", "body_markdown": "Debate may help a model leave a wrong answer [S2], yet models without outside feedback often fail to correct their own reasoning [S4]."},
+      {"id": "R4", "title": "Gaps and limitations", "body_markdown": "No retrieved source measured the total cost of multi-agent research. The survey lists cost as an open challenge [S5]. All evidence is abstract-level."}
+    ]
+  }
+}

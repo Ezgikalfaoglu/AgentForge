@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AgentForge · Library</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.af{font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#1B1E3C;background:#F4F6FF;display:flex;-webkit-font-smoothing:antialiased;font-size:15px;line-height:1.5}
+.af *{box-sizing:border-box}
+:where(.af) a{color:inherit;text-decoration:none}
+:where(.af) :where(button,input,select,textarea){font-family:inherit;color:inherit}
+:where(.af) button{cursor:pointer}
+.af :focus-visible{outline:3px solid #5B5BFF;outline-offset:2px}
+.code{font-family:'JetBrains Mono',ui-monospace,monospace}
+.side{flex:0 0 252px;background:#fff;border-right:1px solid #E6E8F5;padding:22px 16px 18px;display:flex;flex-direction:column;gap:3px}
+.logo{display:flex;align-items:center;gap:11px;font-weight:800;font-size:19px;letter-spacing:-.02em;padding:0 6px 20px}
+.nv{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;font-size:14.5px;font-weight:600;color:#5F6488}
+.nv:hover{background:#F4F6FF;color:#1B1E3C}
+.nv.on{background:#ECECFF;color:#3C3CE0;font-weight:700}
+.grp{font-size:12px;font-weight:700;color:#9AA0BF;padding:18px 12px 6px}
+.tip{background:#F4F6FF;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.bar{height:8px;border-radius:99px;background:#E3E6F7;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#5B5BFF,#FF5C9A)}
+.me{display:flex;align-items:center;gap:10px;padding:12px 8px 0;margin-top:8px;border-top:1px solid #EEF0F8}
+.avt{width:36px;height:36px;border-radius:12px;background:linear-gradient(135deg,#2DD4A4,#5B5BFF);color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.rail{flex:0 0 88px;background:#fff;border-right:1px solid #E6E8F5;padding:18px 8px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.rnew{width:44px;height:44px;border-radius:14px;background:#5B5BFF;color:#fff;display:flex;align-items:center;justify-content:center;margin-bottom:12px;box-shadow:0 6px 16px -6px rgba(91,91,255,.7)}
+.rv{width:72px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 0 7px;border-radius:14px;font-size:11px;font-weight:700;color:#5F6488}
+.rv:hover{background:#F4F6FF;color:#1B1E3C}
+.rv.on{background:#ECECFF;color:#3C3CE0}
+.main{flex:1 1 0;min-width:0;padding:28px 40px 48px;display:flex;flex-direction:column;gap:24px}
+.card{background:#fff;border-radius:24px;box-shadow:0 1px 2px rgba(27,30,60,.05),0 12px 32px -14px rgba(27,30,60,.14)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 18px;border-radius:14px;border:none;font-size:14.5px;font-weight:700;white-space:nowrap;transition:background .15s,border-color .15s,transform .15s}
+.btn:active{transform:translateY(1px)}
+.bp{background:#5B5BFF;color:#fff !important;box-shadow:0 8px 18px -8px rgba(91,91,255,.75)}
+.bp:hover{background:#4747EE}
+.bs{background:#fff;color:#1B1E3C;border:1.5px solid #E1E4F3}
+.bs:hover{border-color:#5B5BFF;color:#3C3CE0}
+.bt{background:transparent;color:#3C3CE0;padding:0 8px}
+.bl{height:54px;font-size:16px;border-radius:16px;padding:0 24px}
+.tag{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:999px;font-size:13.5px;font-weight:700;border:1.5px solid #E1E4F3;background:#fff;color:#5F6488}
+.chip.on{background:#ECECFF;border-color:#5B5BFF;color:#3C3CE0}
+.h1{font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1.12;margin:0}
+.h2{font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.25;margin:0}
+.h3{font-size:16px;font-weight:800;letter-spacing:-.01em;margin:0}
+.sub{font-size:15px;color:#5F6488;line-height:1.6;margin:0}
+.lbl{font-size:13.5px;font-weight:700;display:block}
+.help{font-size:12.5px;color:#7A7FA3;line-height:1.5}
+.muted{color:#5F6488}
+.field{height:50px;border-radius:14px;border:1.5px solid #E1E4F3;background:#fff;padding:0 16px;font-size:15px;width:100%;outline:none;transition:border-color .15s,box-shadow .15s}
+.field:focus{border-color:#5B5BFF;box-shadow:0 0 0 4px #ECECFF}
+.preview{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:#7A5C00;background:#FFF3C4;border-radius:999px;padding:7px 13px;white-space:nowrap}
+.preview::before{content:"";width:7px;height:7px;border-radius:50%;background:#FFB800}
+.seg{display:inline-flex;background:#EEF0FB;border-radius:14px;padding:4px;gap:2px}
+.seg button{border:none;background:transparent;height:36px;padding:0 14px;border-radius:11px;font-size:13.5px;font-weight:700;color:#5F6488}
+.seg button.on{background:#fff;color:#1B1E3C;box-shadow:0 2px 6px rgba(27,30,60,.1)}
+.dotbg{background-color:#FAFBFF;background-image:radial-gradient(#DCE0F5 1.2px,transparent 1.2px);background-size:22px 22px}
+.blob{position:absolute;border-radius:50%;filter:blur(2px)}
+@keyframes af-pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,138,91,.45)}50%{box-shadow:0 0 0 8px rgba(255,138,91,0)}}
+@keyframes af-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.pulse{animation:af-pulse 1.8s ease-in-out infinite}
+.float{animation:af-float 5s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.af *{animation:none !important;transition:none !important}}
+.cite{border:none;border-radius:7px;padding:1px 7px;margin:0 2px;font-size:12px;font-weight:800;vertical-align:2px;background:#ECECFF;color:#3C3CE0}
+.cite:hover,.cite.on{background:#5B5BFF;color:#fff}
+
+</style>
+</helmet>
+<div class="af" style="min-height:1300px">
+<nav aria-label="Main" class="side"><a href="Launchpad.dc.html" class="logo"><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lgs" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B5BFF"/><stop offset="1" stop-color="#FF5C9A"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#lgs)"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M20 31 V18"/><path d="M20 20 C20 14 15 12.5 11.5 12.5"/><path d="M20 23 C20 17 25 15.5 28.5 15.5"/></g><circle cx="11" cy="12.5" r="3.4" fill="#FFD23F"/><circle cx="29" cy="15.5" r="3.4" fill="#2DD4A4"/><circle cx="20" cy="31" r="2.6" fill="#fff"/></svg>AgentForge</a><a href="Launchpad.dc.html" class="btn bp" style="margin:0 0 18px;width:100%"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 V19 M5 12 H19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>New research</a><a href="Launchpad.dc.html" class="nv"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 L12 3.8 L20.5 10.5 V20 H14.5 V14.5 H9.5 V20 H3.5 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</a><a href="Workspace.dc.html" class="nv"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 V12.5 M12 12.5 L6.5 7 M12 12.5 L17.5 7 M6.5 7 A2 2 0 1 1 6.5 6.9 M17.5 7 A2 2 0 1 1 17.5 6.9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Workspace</a><a href="EvidenceAtlas.dc.html" class="nv"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7.5 A2.5 2.5 0 1 0 6 2.5 A2.5 2.5 0 1 0 6 7.5 M18 13.5 A2.5 2.5 0 1 0 18 8.5 A2.5 2.5 0 1 0 18 13.5 M8 21.5 A2.5 2.5 0 1 0 8 16.5 A2.5 2.5 0 1 0 8 21.5 M8.2 6 L15.8 9.8 M15.9 12.4 L10.1 17.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Evidence atlas</a><a href="ReportStudio.dc.html" class="nv"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 H14 L19 8 V21 H6 Z M14 3 V8 H19 M9 13 H16 M9 17 H14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Reports</a><a href="Library.dc.html" class="nv on" aria-current="page"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4 H8 V20 H4 Z M10 4 H14 V20 H10 Z M16.2 5 L19.6 4.3 L22 19 L18.6 19.7 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Library</a><div class="grp">Insights</div><a href="Observatory.dc.html" class="nv"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12 C5.5 6.5 18.5 6.5 21.5 12 C18.5 17.5 5.5 17.5 2.5 12 Z M12 15 A3 3 0 1 0 12 9 A3 3 0 1 0 12 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Agent observatory</a><a href="BenchmarkLab.dc.html" class="nv"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20.5 H21 M5.5 20.5 V12 M10.5 20.5 V5 M15.5 20.5 V9 M20 20.5 V14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Benchmark lab</a><div style="flex:1"></div><div class="tip"><div style="font-weight:800;font-size:13px">Budget this month</div><div class="bar"><i style="width:22%"></i></div><div style="font-size:12px;color:#5F6488">22% of 1M tokens · sample</div></div><a href="Settings.dc.html" class="nv"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15 A3 3 0 1 0 12 9 A3 3 0 1 0 12 15 M12 2.5 V5.5 M12 18.5 V21.5 M2.5 12 H5.5 M18.5 12 H21.5 M5.3 5.3 L7.4 7.4 M16.6 16.6 L18.7 18.7 M5.3 18.7 L7.4 16.6 M16.6 7.4 L18.7 5.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Settings</a><div class="me"><span class="avt">P3</span><span style="flex:1;min-width:0"><b style="display:block;font-size:13.5px">Team P03</b><span style="font-size:12px;color:#5F6488">Local workspace</span></span><a href="SignIn.dc.html" aria-label="Sign out" title="Sign out" style="color:#9AA0BF;display:flex"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4 H19 V20 H14 M10 8 L6 12 L10 16 M6 12 H15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div></nav>
+<main class="main" style="gap:22px;position:relative">
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+    <div><h1 class="h1">Your library</h1><p class="sub" style="margin-top:4px">Every question you’ve asked, with its canopy, sources and report.</p></div>
+    <div style="display:flex;gap:10px;align-items:center"><span class="preview">Sample sessions</span><a href="Launchpad.dc.html" class="btn bp"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 V19 M5 12 H19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> New research</a></div>
+  </div>
+
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:14px">
+    <div role="tablist" aria-label="Filter" style="display:flex;gap:6px"><sc-for list="{{tabs}}" as="t" hint-placeholder-count="5"><button role="tab" aria-selected="{{t.on}}" class="{{t.cls}}" onClick="{{t.pick}}">{{t.label}} <span style="{{t.countStyle}}">{{t.count}}</span></button></sc-for></div>
+    <div style="display:flex;gap:10px"><div style="position:relative;width:300px"><input class="field" aria-label="Search library" placeholder="Search questions, papers, claims" style="height:42px;padding-left:40px"><svg width="18" height="18" viewBox="0 0 24 24" style="position:absolute;left:14px;top:12px" aria-hidden="true"><path d="M10.5 17 A6.5 6.5 0 1 0 10.5 4 A6.5 6.5 0 1 0 10.5 17 M15.5 15.5 L20 20" fill="none" stroke="#9AA0BF" stroke-width="2.2" stroke-linecap="round"/></svg></div><select class="field" aria-label="Sort" style="height:42px;width:170px"><option>Recently edited</option><option>Newest first</option><option>Most sources</option></select></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:18px">
+    <sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+      <article class="card" style="overflow:hidden;display:flex;flex-direction:column">
+        <a href="{{r.href}}" aria-label="{{r.title}}" style="{{r.hero}}">
+          <svg width="200" height="110" viewBox="0 0 200 110" aria-hidden="true"><path d="{{r.tree}}" fill="none" stroke="{{r.stroke}}" stroke-width="3" stroke-linecap="round"/><path d="{{r.leaves}}" fill="{{r.leaf}}"/><rect x="70" y="88" width="60" height="18" rx="9" fill="{{r.stroke}}"/></svg>
+          <span style="{{r.badge}}">{{r.status}}</span>
+        </a>
+        <div style="padding:18px 20px 20px;display:flex;flex-direction:column;gap:8px;flex:1">
+          <div style="display:flex;justify-content:space-between;align-items:center"><span class="help" style="font-weight:700">{{r.mode}} · {{r.when}}</span>
+            <button onClick="{{r.fav}}" aria-pressed="{{r.isFav}}" aria-label="Favorite" style="border:none;background:transparent;padding:4px;display:flex"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 L14.6 9 L20.5 9.6 L16 13.6 L17.3 19.5 L12 16.5 L6.7 19.5 L8 13.6 L3.5 9.6 L9.4 9 Z" fill="{{r.favFill}}" stroke="#FFB800" stroke-width="1.8" stroke-linejoin="round"/></svg></button></div>
+          <a href="{{r.href}}" style="font-size:17px;font-weight:800;letter-spacing:-.01em;line-height:1.3">{{r.title}}</a>
+          <p class="help" style="margin:0;font-size:13.5px">{{r.q}}</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:8px"><span class="tag" style="background:#F4F6FF;color:#5F6488">{{r.sources}}</span><span class="tag" style="background:#F4F6FF;color:#5F6488">{{r.claims}}</span></div>
+          <div style="display:flex;gap:8px;padding-top:10px;border-top:1px solid #EEF0F8;margin-top:6px"><a href="{{r.href}}" class="btn bs" style="flex:1;height:40px">{{r.cta}}</a><button class="btn bs" style="height:40px;width:40px;padding:0" aria-label="Rename">✎</button><button class="btn bs" onClick="{{r.del}}" style="height:40px;width:40px;padding:0;color:#D12A68" aria-label="Delete">✕</button></div>
+        </div>
+      </article>
+    </sc-for>
+    <a href="Launchpad.dc.html" style="border:2px dashed #C9CDF0;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:360px;color:#3C3CE0;background:rgba(255,255,255,.5)"><span style="width:56px;height:56px;border-radius:18px;background:#ECECFF;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 V19 M5 12 H19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b style="font-size:16px">Ask a new question</b><span class="help">Your canopy will appear here</span></a>
+  </div>
+
+  <sc-if value="{{deleted}}" hint-placeholder-val="{{false}}"><div style="position:absolute;left:50%;bottom:28px;transform:translateX(-50%);display:flex;gap:18px;align-items:center;background:#1B1E3C;color:#fff;border-radius:16px;padding:12px 14px 12px 18px;font-size:14px;font-weight:600;box-shadow:0 12px 30px -10px rgba(27,30,60,.5)">Session moved to trash.<button onClick="{{undo}}" class="btn" style="height:34px;background:#fff;color:#1B1E3C">Undo</button></div></sc-if>
+
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <h2 class="h3" style="color:#5F6488">Other states</h2>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:18px">
+      <div style="background:#fff;border-radius:24px;padding:22px;display:flex;gap:14px;align-items:center"><span style="width:48px;height:48px;border-radius:16px;background:#ECECFF;display:flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="26" height="26" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 33 V20" stroke="#B4B9D6" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 5"/><circle cx="20" cy="14" r="5" fill="none" stroke="#B4B9D6" stroke-width="3"/></svg></span><div><b>Nothing here yet</b><div class="help">Ask your first question to plant a canopy.</div></div></div>
+      <div style="background:#fff;border-radius:24px;padding:22px;display:flex;flex-direction:column;gap:10px"><div style="height:12px;width:40%;background:#EEF0F8;border-radius:6px"></div><div style="height:18px;width:85%;background:#EEF0F8;border-radius:6px"></div><span class="help">Loading your sessions…</span></div>
+      <div style="background:#FFF2F6;border-radius:24px;padding:22px;display:flex;gap:14px;align-items:center"><span style="width:48px;height:48px;border-radius:16px;background:#FFE4EF;color:#D12A68;font-weight:800;display:flex;align-items:center;justify-content:center;flex:0 0 auto">!</span><div style="flex:1"><b>Couldn’t reach the backend</b><div class="help">Your sessions are safe in SQLite.</div></div><button class="btn bs" style="height:38px">Retry</button></div>
+    </div>
+  </div>
+</main>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'All', fav: { a: true }, gone: {}, last: null }; }
+  renderVals() {
+    const s = this.state;
+    const D = [
+      { id: 'a', title: 'Multi-agent vs single-agent research quality', q: 'How do multi-agent AI systems improve research quality compared with single-agent LLM systems?', status: 'Running', mode: 'Deep', when: 'today', n: 3, sources: '6 sources', claims: '3 claims', href: 'Workspace.dc.html', cta: 'Open workspace' },
+      { id: 'b', title: 'Explainable AI and trust in automation', q: 'How does explainable AI improve trust in automated systems?', status: 'Done', mode: 'Quick', when: 'yesterday', n: 3, sources: 'sample card', claims: 'illustration only', href: 'ReportStudio.dc.html', cta: 'Read report' },
+      { id: 'c', title: 'EV battery production footprint', q: 'What are the environmental implications of electric vehicle battery production?', status: 'Stopped', mode: 'Deep', when: '30 Nov', n: 5, sources: 'stopped in step 2', claims: 'arXiv timeout', href: 'Observatory.dc.html', cta: 'See what happened' },
+      { id: 'd', title: 'RAG and hallucination', q: 'What is known about retrieval-augmented generation and hallucination?', status: 'Draft', mode: 'Quick', when: '28 Nov', n: 4, sources: 'not started', claims: 'draft question', href: 'Launchpad.dc.html', cta: 'Continue setup' },
+      { id: 'e', title: 'LLMs in programming education', q: 'How do large language models affect programming education?', status: 'Done', mode: 'Deep', when: '25 Nov', n: 4, sources: 'sample card', claims: 'illustration only', href: 'ReportStudio.dc.html', cta: 'Read report' }
+    ];
+    const LOOK = {
+      Running: ['linear-gradient(135deg,#FFEDE4,#FFE4EF)', '#FF8A5B', '#FF5C9A', 'background:#fff;color:#C2501F', '● Running'],
+      Done: ['linear-gradient(135deg,#DDF8EF,#ECECFF)', '#5B5BFF', '#2DD4A4', 'background:#fff;color:#0B7A5B', '✓ Report ready'],
+      Stopped: ['linear-gradient(135deg,#FFE4EF,#F4F6FF)', '#B4B9D6', '#FF5C9A', 'background:#fff;color:#D12A68', '✕ Stopped'],
+      Draft: ['linear-gradient(135deg,#FFF6D6,#F4F6FF)', '#C9CDF0', '#FFD23F', 'background:#fff;color:#8A6A00', '✎ Draft']
+    };
+    const tree = (n) => { const xs = n === 3 ? [50, 100, 150] : n === 4 ? [40, 80, 120, 160] : [30, 65, 100, 135, 170];
+      return xs.map(x => `M100 90 C100 64 ${x} 66 ${x} 44 M${x} 44 L${x - 13} 18 M${x} 44 L${x + 13} 18`).join(' '); };
+    const leaves = (n) => { const xs = n === 3 ? [50, 100, 150] : n === 4 ? [40, 80, 120, 160] : [30, 65, 100, 135, 170];
+      return xs.map(x => `M${x - 19} 16 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 M${x + 7} 16 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0`).join(' '); };
+    const match = (d, t) => t === 'All' || (t === 'Favorites' && s.fav[d.id]) || d.status === t;
+    const live = D.filter(d => !s.gone[d.id]);
+    const T = ['All', 'Favorites', 'Running', 'Done', 'Stopped'];
+    return {
+      tabs: T.map(t => ({ label: t, count: live.filter(d => match(d, t)).length, on: s.tab === t, cls: 'chip' + (s.tab === t ? ' on' : ''), pick: () => this.setState({ tab: t }),
+        countStyle: 'font-size:11.5px;border-radius:99px;padding:1px 7px;background:' + (s.tab === t ? '#fff' : '#F4F6FF') })),
+      rows: live.filter(d => match(d, s.tab)).map(d => { const L = LOOK[d.status];
+        return Object.assign({}, d, { tree: tree(d.n), leaves: leaves(d.n), stroke: L[1], leaf: L[2], status: L[4],
+          hero: `position:relative;height:150px;background:${L[0]};display:flex;align-items:flex-end;justify-content:center;padding-bottom:10px`,
+          badge: `position:absolute;left:14px;top:14px;font-size:12.5px;font-weight:800;border-radius:99px;padding:5px 11px;box-shadow:0 2px 8px rgba(27,30,60,.08);${L[3]}`,
+          isFav: !!s.fav[d.id], favFill: s.fav[d.id] ? '#FFD23F' : 'none',
+          fav: () => this.setState({ fav: Object.assign({}, s.fav, { [d.id]: !s.fav[d.id] }) }),
+          del: () => this.setState({ gone: Object.assign({}, s.gone, { [d.id]: true }), last: d.id }) }); }),
+      deleted: !!s.last, undo: () => this.setState({ gone: Object.assign({}, s.gone, { [s.last]: false }), last: null })
+    };
+  }
+}
+</script>
+</body>
+</html>

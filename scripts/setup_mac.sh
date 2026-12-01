@@ -1,22 +1,11 @@
 #!/usr/bin/env bash
-# One-time setup on macOS. Run from anywhere:  bash scripts/setup_mac.sh
-set -euo pipefail
-cd "$(dirname "$0")/.."
-
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "Python 3 is missing. Install it from https://www.python.org/downloads/ (3.11 or newer) and run this again."
-  exit 1
-fi
-python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' || {
-  echo "Python 3.10 or newer is needed. You have: $(python3 --version)"; exit 1; }
-
+# One-time setup on macOS / Linux. Run from the repo root: bash scripts/setup_mac.sh
+set -e
 python3 -m venv .venv
-.venv/bin/python -m pip install --upgrade pip
-.venv/bin/python -m pip install -r requirements.txt
-[ -f .env ] || cp .env.example .env
-
-echo ""
-echo "Setup done. Next steps:"
-echo "  source .venv/bin/activate"
-echo "  python -m pytest          # our tests should pass"
-echo "  streamlit run app.py      # opens the app in the browser"
+source .venv/bin/activate
+pip install -r backend/requirements.txt
+[ -f backend/.env ] || cp .env.example backend/.env
+(cd frontend && npm install)
+pytest -q
+echo "Done. Start backend: source .venv/bin/activate && uvicorn backend.main:app --reload --port 8000"
+echo "Start frontend: cd frontend && npm run dev"

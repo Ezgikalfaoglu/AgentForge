@@ -1,0 +1,214 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AgentForge design · 00-design-system</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+body{margin:0}
+.af{font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#1B1E3C;background:#F4F6FF;display:flex;-webkit-font-smoothing:antialiased;font-size:15px;line-height:1.5}
+.af *{box-sizing:border-box}
+:where(.af) a{color:inherit;text-decoration:none}
+:where(.af) :where(button,input,select,textarea){font-family:inherit;color:inherit}
+:where(.af) button{cursor:pointer}
+.af :focus-visible{outline:3px solid #5B5BFF;outline-offset:2px}
+.code{font-family:'JetBrains Mono',ui-monospace,monospace}
+.side{flex:0 0 252px;background:#fff;border-right:1px solid #E6E8F5;padding:22px 16px 18px;display:flex;flex-direction:column;gap:3px}
+.logo{display:flex;align-items:center;gap:11px;font-weight:800;font-size:19px;letter-spacing:-.02em;padding:0 6px 20px}
+.nv{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;font-size:14.5px;font-weight:600;color:#5F6488}
+.nv:hover{background:#F4F6FF;color:#1B1E3C}
+.nv.on{background:#ECECFF;color:#3C3CE0;font-weight:700}
+.grp{font-size:12px;font-weight:700;color:#9AA0BF;padding:18px 12px 6px}
+.tip{background:#F4F6FF;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.bar{height:8px;border-radius:99px;background:#E3E6F7;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#5B5BFF,#FF5C9A)}
+.me{display:flex;align-items:center;gap:10px;padding:12px 8px 0;margin-top:8px;border-top:1px solid #EEF0F8}
+.avt{width:36px;height:36px;border-radius:12px;background:linear-gradient(135deg,#2DD4A4,#5B5BFF);color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.rail{flex:0 0 88px;background:#fff;border-right:1px solid #E6E8F5;padding:18px 8px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.rnew{width:44px;height:44px;border-radius:14px;background:#5B5BFF;color:#fff;display:flex;align-items:center;justify-content:center;margin-bottom:12px;box-shadow:0 6px 16px -6px rgba(91,91,255,.7)}
+.rv{width:72px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 0 7px;border-radius:14px;font-size:11px;font-weight:700;color:#5F6488}
+.rv:hover{background:#F4F6FF;color:#1B1E3C}
+.rv.on{background:#ECECFF;color:#3C3CE0}
+.main{flex:1 1 0;min-width:0;padding:28px 40px 48px;display:flex;flex-direction:column;gap:24px}
+.card{background:#fff;border-radius:24px;box-shadow:0 1px 2px rgba(27,30,60,.05),0 12px 32px -14px rgba(27,30,60,.14)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 18px;border-radius:14px;border:none;font-size:14.5px;font-weight:700;white-space:nowrap;transition:background .15s,border-color .15s,transform .15s}
+.btn:active{transform:translateY(1px)}
+.bp{background:#5B5BFF;color:#fff !important;box-shadow:0 8px 18px -8px rgba(91,91,255,.75)}
+.bp:hover{background:#4747EE}
+.bs{background:#fff;color:#1B1E3C;border:1.5px solid #E1E4F3}
+.bs:hover{border-color:#5B5BFF;color:#3C3CE0}
+.bt{background:transparent;color:#3C3CE0;padding:0 8px}
+.bl{height:54px;font-size:16px;border-radius:16px;padding:0 24px}
+.tag{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:999px;font-size:13.5px;font-weight:700;border:1.5px solid #E1E4F3;background:#fff;color:#5F6488}
+.chip.on{background:#ECECFF;border-color:#5B5BFF;color:#3C3CE0}
+.h1{font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1.12;margin:0}
+.h2{font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.25;margin:0}
+.h3{font-size:16px;font-weight:800;letter-spacing:-.01em;margin:0}
+.sub{font-size:15px;color:#5F6488;line-height:1.6;margin:0}
+.lbl{font-size:13.5px;font-weight:700;display:block}
+.help{font-size:12.5px;color:#7A7FA3;line-height:1.5}
+.muted{color:#5F6488}
+.field{height:50px;border-radius:14px;border:1.5px solid #E1E4F3;background:#fff;padding:0 16px;font-size:15px;width:100%;outline:none;transition:border-color .15s,box-shadow .15s}
+.field:focus{border-color:#5B5BFF;box-shadow:0 0 0 4px #ECECFF}
+.preview{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:#7A5C00;background:#FFF3C4;border-radius:999px;padding:7px 13px;white-space:nowrap}
+.preview::before{content:"";width:7px;height:7px;border-radius:50%;background:#FFB800}
+.seg{display:inline-flex;background:#EEF0FB;border-radius:14px;padding:4px;gap:2px}
+.seg button{border:none;background:transparent;height:36px;padding:0 14px;border-radius:11px;font-size:13.5px;font-weight:700;color:#5F6488}
+.seg button.on{background:#fff;color:#1B1E3C;box-shadow:0 2px 6px rgba(27,30,60,.1)}
+.dotbg{background-color:#FAFBFF;background-image:radial-gradient(#DCE0F5 1.2px,transparent 1.2px);background-size:22px 22px}
+.blob{position:absolute;border-radius:50%;filter:blur(2px)}
+@keyframes af-pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,138,91,.45)}50%{box-shadow:0 0 0 8px rgba(255,138,91,0)}}
+@keyframes af-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.pulse{animation:af-pulse 1.8s ease-in-out infinite}
+.float{animation:af-float 5s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.af *{animation:none !important;transition:none !important}}
+.cite{border:none;border-radius:7px;padding:1px 7px;margin:0 2px;font-size:12px;font-weight:800;vertical-align:2px;background:#ECECFF;color:#3C3CE0}
+.cite:hover,.cite.on{background:#5B5BFF;color:#fff}
+
+</style>
+</head><body>
+<!-- Design preview only. Sample data, no backend. Source: docs/design/source/Main.dc.html -->
+<template id=t>
+<div class="af" style="min-height:2480px">
+
+<div style="flex:1;min-width:0;padding:56px 72px 72px;display:flex;flex-direction:column;gap:56px;background:#fff">
+
+  <!-- Hero -->
+  <section style="position:relative;overflow:hidden;border-radius:36px;background:#F4F6FF;padding:56px 56px 52px;display:flex;justify-content:space-between;gap:40px;flex-wrap:wrap">
+    <div class="blob" style="width:340px;height:340px;right:-60px;top:-90px;background:radial-gradient(circle,#FFC8DD 0,#FFE4EF 55%,transparent 70%)"></div>
+    <div class="blob" style="width:300px;height:300px;right:260px;bottom:-170px;background:radial-gradient(circle,#B9F2DF 0,#DDF8EF 55%,transparent 70%)"></div>
+    <div class="blob" style="width:200px;height:200px;right:140px;top:60px;background:radial-gradient(circle,#FFE9A3 0,#FFF6D6 55%,transparent 70%)"></div>
+    <div style="position:relative;display:flex;flex-direction:column;gap:20px;max-width:640px">
+      <div style="display:flex;align-items:center;gap:16px"><svg width="64" height="64" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lgb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B5BFF"/><stop offset="1" stop-color="#FF5C9A"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#lgb)"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M20 31 V18"/><path d="M20 20 C20 14 15 12.5 11.5 12.5"/><path d="M20 23 C20 17 25 15.5 28.5 15.5"/></g><circle cx="11" cy="12.5" r="3.4" fill="#FFD23F"/><circle cx="29" cy="15.5" r="3.4" fill="#2DD4A4"/><circle cx="20" cy="31" r="2.6" fill="#fff"/></svg><div><div style="font-size:40px;font-weight:800;letter-spacing:-.035em;line-height:1">AgentForge</div><div style="font-size:15px;font-weight:700;color:#5B5BFF;margin-top:6px">Research Canopy · Design system v2 “Pastel-Pop”</div></div></div>
+      <h1 style="margin:0;font-size:52px;line-height:1.05;font-weight:800;letter-spacing:-.04em">Every question grows<br>into <span style="background:linear-gradient(90deg,#5B5BFF,#FF5C9A);-webkit-background-clip:text;background-clip:text;color:transparent">knowledge.</span></h1>
+      <p class="sub" style="font-size:18px">Explore deeper. Connect evidence. Discover clarity.</p>
+    </div>
+    <div style="position:relative;display:flex;flex-direction:column;gap:12px;align-self:center;width:330px">
+      <div class="card float" style="padding:16px 18px;display:flex;gap:12px;align-items:center"><span aria-hidden="true" style="width:40px;height:40px;border-radius:13px;background:#5B5BFF;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="21" height="21" viewBox="0 0 24 24"><path d="M5 6 H19 M5 12 H15 M5 18 H11" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b style="font-size:14px">Planner</b><div class="help">Split your question into 3 branches</div></div></div>
+      <div class="card" style="padding:16px 18px;display:flex;gap:12px;align-items:center;margin-left:36px"><span aria-hidden="true" style="width:40px;height:40px;border-radius:13px;background:#FF8A5B;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="21" height="21" viewBox="0 0 24 24"><path d="M12 3 L19 6 V11 C19 16 15.5 19.5 12 21 C8.5 19.5 5 16 5 11 V6 Z M9 12 L11.2 14.2 L15.5 9.8" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b style="font-size:14px">2 sources agree</b><div style="margin-top:4px"><span class="tag" style="align-self:flex-start;background:#DDF8EF;color:#0B7A5B"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 L10 17 L19 7.5" fill="none" stroke="#0B7A5B" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Supported</span></div></div></div>
+      <div class="card float" style="padding:16px 18px;display:flex;gap:12px;align-items:center;animation-delay:1.2s"><span aria-hidden="true" style="width:40px;height:40px;border-radius:13px;background:#FF5C9A;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="21" height="21" viewBox="0 0 24 24"><path d="M12 3 L13.8 9.2 L20 11 L13.8 12.8 L12 19 L10.2 12.8 L4 11 L10.2 9.2 Z" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b style="font-size:14px">Report ready</b><div class="help">6 citations, all valid</div></div></div>
+    </div>
+  </section>
+
+  <!-- Colors -->
+  <section style="display:flex;flex-direction:column;gap:22px">
+    <div><h2 class="h2" style="font-size:26px">Color</h2><p class="sub">One strong primary for actions, four pop colors for agents and states. Color always comes with an icon or a label, never alone.</p></div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">
+      <div class="card" style="overflow:hidden"><div style="height:110px;background:#5B5BFF"></div><div style="padding:16px"><b>Indigo · primary</b><div class="code help">#5B5BFF · text #3C3CE0 · tint #ECECFF</div></div></div>
+      <div class="card" style="overflow:hidden"><div style="height:110px;background:#1B1E3C"></div><div style="padding:16px"><b>Ink · text</b><div class="code help">#1B1E3C · muted #5F6488</div></div></div>
+      <div class="card" style="overflow:hidden"><div style="height:110px;background:#F4F6FF;border-bottom:1px solid #E6E8F5"></div><div style="padding:16px"><b>Mist · page</b><div class="code help">#F4F6FF · cards #FFFFFF</div></div></div>
+      <div class="card" style="overflow:hidden"><div style="height:110px;background:#fff;border-bottom:1.5px solid #E1E4F3"></div><div style="padding:16px"><b>Line · borders</b><div class="code help">#E1E4F3 · divider #EEF0F8</div></div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">
+      <div class="card" style="overflow:hidden"><div style="height:80px;background:#2DD4A4"></div><div style="height:28px;background:#DDF8EF"></div><div style="padding:14px 16px"><b>Mint</b> <span class="help">· discovery, supported</span><div class="code help">#2DD4A4 · text #0B7A5B</div></div></div>
+      <div class="card" style="overflow:hidden"><div style="height:80px;background:#FFD23F"></div><div style="height:28px;background:#FFF6D6"></div><div style="padding:14px 16px"><b>Lemon</b> <span class="help">· evidence, insufficient</span><div class="code help">#FFD23F · text #8A6A00</div></div></div>
+      <div class="card" style="overflow:hidden"><div style="height:80px;background:#FF8A5B"></div><div style="height:28px;background:#FFEDE4"></div><div style="padding:14px 16px"><b>Peach</b> <span class="help">· verification, conflicting</span><div class="code help">#FF8A5B · text #C2501F</div></div></div>
+      <div class="card" style="overflow:hidden"><div style="height:80px;background:#FF5C9A"></div><div style="height:28px;background:#FFE4EF"></div><div style="padding:14px 16px"><b>Pink</b> <span class="help">· synthesis, invalid</span><div class="code help">#FF5C9A · text #D12A68</div></div></div>
+    </div>
+  </section>
+
+  <!-- Type + components -->
+  <section style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
+    <div class="card" style="padding:32px;display:flex;flex-direction:column;gap:18px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 class="h2" style="font-size:26px">Type</h2><span class="tag" style="background:#ECECFF;color:#3C3CE0">Plus Jakarta Sans</span></div>
+      <div style="font-size:44px;font-weight:800;letter-spacing:-.035em;line-height:1.1">Display 44 / 800</div>
+      <div style="font-size:34px;font-weight:800;letter-spacing:-.03em">Page title 34 / 800</div>
+      <div style="font-size:20px;font-weight:800;letter-spacing:-.02em">Section title 20 / 800</div>
+      <div style="font-size:15px;font-weight:500;line-height:1.6;color:#3B3F63">Body 15 / 500. Plain, friendly sentences. We say “Checking claims” instead of “Running verification pipeline”.</div>
+      <div style="display:flex;gap:24px;align-items:baseline"><span style="font-size:13.5px;font-weight:700">Label 13.5 / 700</span><span class="help">Help text 12.5 / 500</span></div>
+      <div class="code" style="font-size:13px;background:#1B1E3C;color:#B9F2DF;border-radius:14px;padding:14px 16px">JetBrains Mono · only for JSON and ids</div>
+    </div>
+    <div class="card" style="padding:32px;display:flex;flex-direction:column;gap:20px">
+      <h2 class="h2" style="font-size:26px">Components</h2>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><button class="btn bp bl">Start research</button><button class="btn bp">Primary</button><button class="btn bs">Secondary</button><button class="btn bt">Text button</button></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+        <label style="display:flex;flex-direction:column;gap:7px"><span class="lbl">Email</span><input class="field" value="team@p03.edu"><span class="help">We never share it.</span></label>
+        <label style="display:flex;flex-direction:column;gap:7px"><span class="lbl">Password</span><input class="field" style="border-color:#FF5C9A;box-shadow:0 0 0 4px #FFE4EF" value="••••"><span class="help" style="color:#D12A68;font-weight:600">At least 8 characters</span></label>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="chip on">Quick</span><span class="chip">Deep</span><div class="seg"><button class="on">Tree</button><button>Network</button><button>Agents</button></div><span class="preview">Sample data</span></div>
+    </div>
+  </section>
+
+  <!-- Agents -->
+  <section style="display:flex;flex-direction:column;gap:22px">
+    <div><h2 class="h2" style="font-size:26px">The research team</h2><p class="sub">Every agent has one color, one icon and one plain job. The same pair appears in the graph, the activity feed and the observatory.</p></div>
+    <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:14px">
+      <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:12px"><span aria-hidden="true" style="width:52px;height:52px;border-radius:17px;background:#1B1E3C;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="27" height="27" viewBox="0 0 24 24"><path d="M12 15 A3 3 0 1 0 12 9 A3 3 0 1 0 12 15 M12 3 V6.5 M12 17.5 V21 M3 12 H6.5 M17.5 12 H21" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>Orchestrator</b><span class="help">Runs the team, keeps the state and the budget</span></div>
+      <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:12px"><span aria-hidden="true" style="width:52px;height:52px;border-radius:17px;background:#5B5BFF;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="27" height="27" viewBox="0 0 24 24"><path d="M5 6 H19 M5 12 H15 M5 18 H11" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>Research Planner</b><span class="help">Turns your question into clear sub-questions</span></div>
+      <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:12px"><span aria-hidden="true" style="width:52px;height:52px;border-radius:17px;background:#2DD4A4;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="27" height="27" viewBox="0 0 24 24"><path d="M10.5 17 A6.5 6.5 0 1 0 10.5 4 A6.5 6.5 0 1 0 10.5 17 M15.5 15.5 L20 20" fill="none" stroke="#073D2D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>Source Discovery</b><span class="help">Finds papers in OpenAlex and arXiv</span></div>
+      <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:12px"><span aria-hidden="true" style="width:52px;height:52px;border-radius:17px;background:#FFD23F;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="27" height="27" viewBox="0 0 24 24"><path d="M5 5 H19 V15 H13 L9 19 V15 H5 Z M8.5 9 H15.5 M8.5 12 H13" fill="none" stroke="#4A3800" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>Evidence Extraction</b><span class="help">Pulls the key findings out of each source</span></div>
+      <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:12px"><span aria-hidden="true" style="width:52px;height:52px;border-radius:17px;background:#FF8A5B;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="27" height="27" viewBox="0 0 24 24"><path d="M12 3 L19 6 V11 C19 16 15.5 19.5 12 21 C8.5 19.5 5 16 5 11 V6 Z M9 12 L11.2 14.2 L15.5 9.8" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>Verification</b><span class="help">Checks every claim against the evidence</span></div>
+      <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:12px"><span aria-hidden="true" style="width:52px;height:52px;border-radius:17px;background:#FF5C9A;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="27" height="27" viewBox="0 0 24 24"><path d="M12 3 L13.8 9.2 L20 11 L13.8 12.8 L12 19 L10.2 12.8 L4 11 L10.2 9.2 Z" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>Synthesis</b><span class="help">Writes the cited research report</span></div>
+    </div>
+  </section>
+
+  <!-- States + graph -->
+  <section style="display:grid;grid-template-columns:1fr 1.25fr;gap:24px">
+    <div class="card" style="padding:32px;display:flex;flex-direction:column;gap:16px">
+      <h2 class="h2" style="font-size:26px">Claim status</h2>
+      <p class="sub" style="margin-top:-6px">Describes the evidence we found, not the truth.</p>
+      <div style="display:flex;align-items:center;gap:14px"><span class="tag" style="align-self:flex-start;background:#DDF8EF;color:#0B7A5B"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 L10 17 L19 7.5" fill="none" stroke="#0B7A5B" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Supported</span><span class="help">2+ independent sources agree</span></div>
+      <div style="display:flex;align-items:center;gap:14px"><span class="tag" style="align-self:flex-start;background:#FFEDE4;color:#C2501F"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8 H17 M14 5 L17 8 L14 11 M20 16 H7 M10 13 L7 16 L10 19" fill="none" stroke="#C2501F" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Conflicting</span><span class="help">Sources point in different directions</span></div>
+      <div style="display:flex;align-items:center;gap:14px"><span class="tag" style="align-self:flex-start;background:#FFF6D6;color:#8A6A00"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.5 A3 3 0 1 1 13 12.3 C12.3 12.7 12 13.3 12 14 M12 17.5 V17.7" fill="none" stroke="#8A6A00" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Insufficient evidence</span><span class="help">Fewer than 2 sources, search again</span></div>
+      <div style="display:flex;align-items:center;gap:14px"><span class="tag" style="align-self:flex-start;background:#EEF0F8;color:#5F6488"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 A9 9 0 1 0 12 3 A9 9 0 1 0 12 21 M12 7.5 V12 L15 14" fill="none" stroke="#5F6488" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Unverified</span><span class="help">Not checked yet, cannot enter the report</span></div>
+      <div style="display:flex;align-items:center;gap:14px"><span class="tag" style="align-self:flex-start;background:#FFE4EF;color:#D12A68"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5" fill="none" stroke="#D12A68" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Invalid citation</span><span class="help">Cited id does not exist in the research state</span></div>
+    </div>
+    <div class="card" style="padding:32px;display:flex;flex-direction:column;gap:18px">
+      <h2 class="h2" style="font-size:26px">Graph language</h2>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <span style="background:#5B5BFF;color:#fff;border-radius:16px;padding:10px 16px;font-weight:800;font-size:13.5px">Question</span>
+        <span style="background:#ECECFF;color:#3C3CE0;border-radius:14px;padding:9px 14px;font-weight:700;font-size:13px">Sub-question</span>
+        <span style="background:#fff;border:2px solid #2DD4A4;border-radius:12px;padding:8px 12px;font-weight:700;font-size:13px">Source</span>
+        <span style="background:#FFF6D6;color:#6B5200;border-radius:12px;padding:9px 12px;font-weight:700;font-size:13px">Evidence</span>
+        <span style="background:#fff;border:2px solid #2DD4A4;border-radius:999px;padding:8px 14px;font-weight:700;font-size:13px">Claim</span>
+        <span style="background:#FF5C9A;color:#fff;border-radius:16px;padding:10px 16px;font-weight:800;font-size:13.5px">Report</span>
+      </div>
+      <svg width="100%" height="150" viewBox="0 0 560 150" aria-label="Edge types">
+        <g font-family="Plus Jakarta Sans" font-size="12.5" font-weight="700" fill="#5F6488">
+          <path d="M10 20 H90" stroke="#5B5BFF" stroke-width="2.5"/><text x="100" y="24">generates</text>
+          <path d="M200 20 H280" stroke="#2DD4A4" stroke-width="2.5"/><text x="290" y="24">found source</text>
+          <path d="M400 20 H480" stroke="#E5B400" stroke-width="2.5"/><text x="490" y="24">extracts</text>
+          <path d="M10 75 H90" stroke="#0FBF8C" stroke-width="3.5"/><text x="100" y="79">supports</text>
+          <path d="M200 75 H280" stroke="#FF8A5B" stroke-width="3" stroke-dasharray="8 6"/><text x="290" y="79">contradicts</text>
+          <path d="M400 75 H480" stroke="#C9A100" stroke-width="2.5" stroke-dasharray="2 6" stroke-linecap="round"/><text x="490" y="79">too weak</text>
+          <path d="M10 130 H90" stroke="#FF5C9A" stroke-width="2.5"/><text x="100" y="134">written into</text>
+          <path d="M200 130 H280" stroke="#B4B9D6" stroke-width="2.5" stroke-dasharray="4 5"/><text x="290" y="134">waiting</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <!-- Principles -->
+  <section style="display:flex;flex-direction:column;gap:22px">
+    <h2 class="h2" style="font-size:26px">Made easy to use</h2>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">
+      <div style="background:#ECECFF;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:8px"><b style="font-size:17px">Say it plainly</b><span class="sub" style="font-size:14px">Labels name the task, not the system: “Checking claims”, “Finding papers”.</span></div>
+      <div style="background:#DDF8EF;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:8px"><b style="font-size:17px">Always show what’s next</b><span class="sub" style="font-size:14px">One primary button per screen and a progress bar while agents work.</span></div>
+      <div style="background:#FFF6D6;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:8px"><b style="font-size:17px">Color never alone</b><span class="sub" style="font-size:14px">Every status has an icon and a word. Contrast meets WCAG AA.</span></div>
+      <div style="background:#FFE4EF;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:8px"><b style="font-size:17px">Honest by default</b><span class="sub" style="font-size:14px">AI summaries are marked, missing evidence is shown, no fake scores.</span></div>
+    </div>
+  </section>
+</div>
+
+</div>
+</template><div id=root></div><script>
+class DCLogic { constructor(p){ this.props=p||{}; this.state={}; } setState(o){ Object.assign(this.state,o); window.__rr(); } }
+function res(p,s){ p=p.trim(); if(p==='true')return true; if(p==='false')return false; if(/^-?\d+(\.\d+)?$/.test(p))return +p;
+  return p.split('.').reduce((o,k)=>o==null?undefined:o[k], s); }
+function itp(str,s){ return str.replace(/\{\{([^}]+)\}\}/g,(m,p)=>{const v=res(p,s);return v==null?'':String(v);}); }
+function rnd(t,s,out){ for(const n of t.childNodes){
+  if(n.nodeType===3){ out.appendChild(document.createTextNode(itp(n.textContent,s))); continue; }
+  if(n.nodeType!==1) continue; const tag=n.localName;
+  if(tag==='sc-for'){ const l=res(n.getAttribute('list').replace(/[{}]/g,''),s)||[]; const as=n.getAttribute('as');
+     l.forEach(it=>{ const sc=Object.create(s); sc[as]=it; rnd(n,sc,out); }); continue; }
+  if(tag==='sc-if'){ if(res(n.getAttribute('value').replace(/[{}]/g,''),s)) rnd(n,s,out); continue; }
+  const el = n.namespaceURI==='http://www.w3.org/2000/svg' ? document.createElementNS(n.namespaceURI,n.localName) : document.createElement(tag);
+  for(const a of n.attributes){ const m=a.value.match(/^\{\{([^}]+)\}\}$/);
+    if(/^on/i.test(a.name)&&m){ const f=res(m[1],s); if(typeof f==='function') el.addEventListener(a.name.slice(2).toLowerCase(),e=>f(e)); continue; }
+    el.setAttribute(a.name, itp(a.value,s)); }
+  rnd(n.content||n,s,el); out.appendChild(el); } }
+
+
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+
+const C=new Component({}); window.__rr=()=>{ const r=document.getElementById('root'); r.innerHTML=''; rnd(document.getElementById('t').content, C.renderVals(), r); }; window.__rr();
+</script></body></html>
