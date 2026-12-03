@@ -1,14 +1,14 @@
 """In-process event bus for Server-Sent Events.  Owner: Berfin (core).
 
-Agents never talk to the UI directly. The orchestrator publishes ResearchEvent records here;
-the API streams them to the browser (GET /api/research/{id}/events).
+Agents never talk to the UI directly. The orchestrator publishes ProjectEvent records here;
+the API streams them to the browser (GET /api/projects/{id}/events).
 """
 from __future__ import annotations
 
 import asyncio
 from collections import defaultdict
 
-from ..schemas.events import ResearchEvent
+from ..schemas.events import ProjectEvent
 
 
 class EventBus:
@@ -24,7 +24,7 @@ class EventBus:
         if q in self._subscribers.get(session_id, []):
             self._subscribers[session_id].remove(q)
 
-    def publish(self, event: ResearchEvent) -> None:
+    def publish(self, event: ProjectEvent) -> None:
         for q in self._subscribers.get(event.session_id, []):
             q.put_nowait(event)
 

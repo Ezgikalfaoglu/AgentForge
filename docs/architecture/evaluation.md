@@ -1,20 +1,25 @@
-# Evaluation method (Single agent vs AgentForge)
+# Evaluation method (Single agent vs AgentForge team)
 
-Questions: `evaluation/questions.json` (10). Each system runs every question 3 times with the same model,
-the same search access and the same token budget. Results go to `evaluation/results/<run_id>.json`.
+Requests: `evaluation/requests.json` (10 small software requests). Each system runs every request 3 times
+with the same model, the same token budget, the same sandbox and the same number of fix rounds.
+Results go to `evaluation/results/<run_id>.json`.
 
 | Metric | How | Owner |
 |---|---|---|
-| Citation validity | cited ids that exist in the state / all citations | Eda (implemented) |
-| Source relevance | 0–2 rubric per source by two raters (0 off-topic, 1 related, 2 directly answers) | Eda |
-| Unsupported claim rate | report claims without linked evidence / all report claims | Eda |
-| Research coverage | planned subquestions answered in the report / all subquestions | Eda |
-| Evidence traceability | claims traceable to evidence + source / all claims | Eda |
-| Execution time | start → report, seconds | Eda |
+| Final pass rate | passed / all of its own tests in the last run | Eda (implemented) |
+| First-run pass rate | passed / all tests before any fix round | Eda (implemented) |
+| Reference tests passed | hidden tests in `evaluation/reference_tests/` that neither system saw | Eda (RK-10) |
+| Criteria coverage | acceptance criteria with at least one test / all criteria | Eda (implemented for the team; baseline rule: RK-09) |
+| Criteria passed | criteria whose tests all passed / all criteria | Eda (implemented) |
+| Fix rounds | rounds used before passing or stopping | Eda (implemented) |
+| Review approved | 1 if the reviewer approved, else 0 (team only) | Eda (implemented) |
+| Execution time | start → delivery, seconds | Eda (implemented) |
 | Token consumption | sum over LLM calls | Berfin (accounting), Eda (metric) |
-| Completion rate | completed runs / all runs | Eda |
-| Research iterations | extra search rounds | Eda |
+| Code quality rating | blind 1–5 rubric (correctness, readability, safety), two raters | Azra, Melike (raters) |
 
-Human-judged: source relevance and the 1–5 quality rubric (coverage, correctness, citation fit), two raters,
-blind to the system. Store ratings in `evaluation/results/ratings.csv`.
-Never fill a number by hand. Report only what the runs produced, including results that do not favor AgentForge.
+Baseline rule (decide in CA-09 and write it here): the single agent writes code and tests in one answer and
+gets the same fix rounds, with the same failing-test feedback, as the team.
+
+Human-judged: the code quality rubric, two raters, blind to the system. Store ratings in
+`evaluation/results/ratings.csv`. Never fill a number by hand. Report only what the runs produced,
+including results that do not favor AgentForge. Offline demo runs are never evaluation results.

@@ -1,59 +1,58 @@
-"""Research orchestrator.  Owner: Berfin.
+"""Software team orchestrator.  Owner: Berfin.
 
-Flow:  plan -> (per subquestion, concurrently) discover -> extract -> verify
-       -> bounded loop: insufficient evidence -> extra search -> extract -> verify
-       -> synthesis -> citation validation -> report
+Flow:  Analyst -> Architect -> Developer -> QA writes tests -> run tests
+       -> bounded fix loop: failed tests -> Developer fixes -> run tests (max 1 quick / 3 deep)
+       -> Reviewer -> traceability -> package ready
 
-Every step is an AgentExecution and publishes ResearchEvent records. No fixed timers:
+Every step is an AgentExecution and publishes ProjectEvent records. No fixed timers:
 the UI only moves when a real step finishes.
 
-TODO(berfin, CA-01..CA-04): cancellation (POST /cancel), per-step timeouts, parallel extraction
-limits, resume after failure.
+TODO(berfin, CA-03): cancellation (POST /cancel) between steps.
+TODO(berfin, CA-04): stop the fix loop early when two rounds in a row fail the same tests.
 """
 from __future__ import annotations
 
 import asyncio
 from typing import Callable
 
-from ..agents.discovery import DiscoveryAgent
-from ..agents.evidence import EvidenceAgent
-from ..agents.planner import PlannerAgent
-from ..agents.synthesis import SynthesisAgent
-from ..agents.verification import VerificationAgent
+from ..agents.analyst import AnalystAgent
+from ..agents.architect import ArchitectAgent
+from ..agents.developer import DeveloperAgent
+from ..agents.qa import QAAgent
+from ..agents.reviewer import ReviewerAgent
 from ..config import Settings
-from ..schemas.events import ResearchEvent
-from ..schemas.models import AgentExecution, Claim, Evidence, utcnow
-from .citations import validate_report
+from ..schemas.events import ProjectEvent
+from ..schemas.models import AgentExecution, utcnow
 from .events import bus
-from .llm import BudgetedLLM
-from .state import ResearchState
-
-PER_BRANCH = {"quick": 4, "deep": 8}
+from .llm import BudgetedLLM, BudgetExceeded
+from .sandbox import run_tests
+from .state import ProjectState
+from .traceability import build_traceability
 
 
 class Orchestrator:
-    def __init__(self, state: ResearchState, llm: BudgetedLLM, search, settings: Settings,
-                 save: Callable[[ResearchState], None] | None = None):
+    def __init__(self, state: ProjectState, llm: BudgetedLLM, settings: Settings,
+                 save: Callable[[ProjectState], None] | None = None):
         self.state, self.llm, self.settings = state, llm, settings
         self.save = save or (lambda s: None)
-        self.planner = PlannerAgent(llm)
-        self.discovery = DiscoveryAgent(search)
-        self.extractor = EvidenceAgent(llm)
-        self.verifier = VerificationAgent(llm)
-        self.synthesizer = SynthesisAgent(llm)
+        self.analyst = AnalystAgent(llm)
+        self.architect = ArchitectAgent(llm)
+        self.developer = DeveloperAgent(llm)
+        self.qa = QAAgent(llm)
+        self.reviewer = ReviewerAgent(llm)
 
     # ---- events -------------------------------------------------------------------------
     def emit(self, type_: str, agent: str | None = None, status: str = "info", entity_ids=(), **payload) -> None:
-        ev = ResearchEvent(session_id=self.state.session.id, type=type_, agent=agent, status=status,
-                           entity_ids=list(entity_ids), payload=payload)
+        ev = ProjectEvent(session_id=self.state.session.id, type=type_, agent=agent, status=status,
+                          entity_ids=list(entity_ids), payload=payload)
         self.state.events.append(ev)
         bus.publish(ev)
 
-    async def step(self, agent: str, task: str, fn, *args):
+    async def step(self, agent: str, task: str, owner, fn, *args):
         x = AgentExecution(id=f"X{len(self.state.executions) + 1}", agent=agent, task=task)
         self.state.executions.append(x)
         self.emit("agent_started", agent, "running", [x.id], task=task)
-        before = self.llm.used
+        before_in, before_out = self.llm.used_in, self.llm.used_out
         try:
             result = await asyncio.to_thread(fn, *args)
             x.status = "done"
@@ -63,122 +62,120 @@ class Orchestrator:
             raise
         finally:
             x.finished_at = utcnow()
-            x.tokens_in = self.llm.used - before  # split in/out: TODO(berfin, CA-08)
-            owner = {"planner": self.planner, "evidence": self.extractor, "verification": self.verifier,
-                     "synthesis": self.synthesizer, "discovery": self.discovery}.get(agent)
+            x.tokens_in = self.llm.used_in - before_in
+            x.tokens_out = self.llm.used_out - before_out
             x.attempts = getattr(owner, "last_attempts", 1) or 1
             if x.attempts > 1:
                 x.note = "Output was invalid on the first attempt and was retried once."
             self.emit("agent_finished", agent, "done" if x.status == "done" else "error", [x.id], task=task)
 
     # ---- pipeline -----------------------------------------------------------------------
-    async def run(self) -> ResearchState:
+    async def run(self) -> ProjectState:
         st = self.state
         st.session.status = "running"
-        self.emit("research_started", "orchestrator", "running", question=st.session.request.question,
-                  run_label=st.session.run_label)
+        self.emit("project_started", "orchestrator", "running", description=st.session.request.description,
+                  mode=st.session.request.mode, run_label=st.session.run_label)
         try:
-            await self._plan()
-            await self._discover_and_extract()
-            await self._verify(round_no=1)
-            await self._adaptive_loop()
-            await self._synthesize()
+            await self._requirements()
+            await self._design()
+            await self._code()
+            await self._tests()
+            await self._test_and_fix()
+            await self._review()
             st.session.status = "completed"
-            self.emit("research_completed", "orchestrator", "done")
-        except Exception as exc:  # noqa: BLE001 - every failure is reported, never hidden
+            self.emit("package_ready", "orchestrator", "done", [f.path for f in st.code.files])
+            self.emit("project_completed", "orchestrator", "done",
+                      tests_ok=bool(st.last_run and st.last_run.ok), verdict=st.review.verdict)
+        except BudgetExceeded as exc:
             st.session.status, st.session.error = "failed", str(exc)
-            self.emit("research_failed", "orchestrator", "error", error=str(exc))
+            self.emit("project_failed", "orchestrator", "error", error=str(exc), reason="budget")
+        except Exception as exc:  # noqa: BLE001 - every failure is reported, never hidden
+            st.session.status, st.session.error = "failed", f"{type(exc).__name__}: {exc}"
+            self.emit("project_failed", "orchestrator", "error", error=st.session.error)
         finally:
             st.session.tokens_used = self.llm.used
             st.session.updated_at = utcnow()
             self.save(st)
         return st
 
-    async def _plan(self) -> None:
-        plan = await self.step("planner", "Split the question into subquestions", self.planner.run, self.state.session.request)
-        self.state.plan = plan
-        self.emit("plan_created", "planner", "done", [sq.id for sq in plan.subquestions], objective=plan.objective)
-        for sq in plan.subquestions:
-            self.emit("subquestion_created", "planner", "done", [sq.id], text=sq.text)
+    async def _requirements(self) -> None:
+        req = await self.step("analyst", "Write user stories and acceptance criteria", self.analyst,
+                              self.analyst.run, self.state.session.request)
+        self.state.requirements = req
+        self.emit("requirements_created", "analyst", "done", [s.id for s in req.stories], summary=req.summary)
+        for s in req.stories:
+            self.emit("story_created", "analyst", "done", [s.id], story=s.story,
+                      criteria=[c.model_dump() for c in s.acceptance_criteria])
         self.save(self.state)
 
-    async def _discover(self, sq, extra_query: str | None = None) -> list[str]:
-        limit = PER_BRANCH[self.state.session.request.mode]
-        found = await self.step("discovery", f"Search sources for {sq.id}", self.discovery.run, sq,
-                                self.state.session.request, limit, extra_query)
-        new_ids = []
-        for src in found:
-            src.id = f"S{len(self.state.sources) + 1}" if src.id in ("S?", "") or src.id in self.state.sources else src.id
-            kept = self.state.add_source(src)
-            if kept is src:
-                new_ids.append(src.id)
-                self.emit("source_discovered", "discovery", "done", [src.id, sq.id], title=src.title, url=src.url)
-        return new_ids
-
-    async def _extract(self, source_ids: list[str]) -> None:
-        plan = self.state.plan
-        subqs = {sq.id: sq.text for sq in plan.subquestions}
-        for sid in source_ids:
-            src = self.state.sources[sid]
-            out = await self.step("evidence", f"Extract evidence from {sid}", self.extractor.run, src, subqs,
-                                  [{"id": e.id, "text": e.text} for e in self.state.evidence.values()])
-            for d in out.evidence:
-                ev = Evidence(id=d.id if d.id not in self.state.evidence else f"E{len(self.state.evidence) + 1}",
-                              source_id=sid, subquestion_id=d.subquestion_id, text=d.text, limitations=d.limitations)
-                self.state.evidence[ev.id] = ev
-                self.emit("evidence_extracted", "evidence", "done", [ev.id, sid], text=ev.text, kind=ev.kind)
-            for c in out.claims:
-                if c.id not in self.state.claims:
-                    claim = Claim(**c.model_dump())
-                    self.state.claims[claim.id] = claim
-                    self.emit("claim_created", "evidence", "done", [claim.id, *claim.evidence_for], text=claim.text)
+    async def _design(self) -> None:
+        design = await self.step("architect", "Plan components, files and interfaces", self.architect,
+                                 self.architect.run, self.state.requirements)
+        self.state.design = design
+        self.emit("design_created", "architect", "done", [f.path for f in design.files],
+                  components=design.components, interfaces=design.interfaces)
+        for f in design.files:
+            self.emit("file_planned", "architect", "done", [f.path, *f.stories], purpose=f.purpose)
         self.save(self.state)
 
-    async def _discover_and_extract(self) -> None:
-        batches = await asyncio.gather(*(self._discover(sq) for sq in self.state.plan.subquestions))
-        await self._extract([sid for b in batches for sid in b])
-
-    async def _verify(self, round_no: int) -> list:
-        if not self.state.claims:
-            return []
-        results = await self.step("verification", f"Check claims, round {round_no}", self.verifier.run,
-                                  self.state.claims, self.state.evidence, round_no)
-        self.state.verification += results
-        for r in results:
-            self.state.claims[r.claim_id].status = r.status
-            self.emit("verification_completed", "verification", "done", [r.claim_id], claim_status=r.status, rationale=r.rationale, round=round_no)
-            if r.status == "conflicting":
-                self.emit("contradiction_detected", "verification", "warning", [r.claim_id])
-            if r.status == "insufficient_evidence":
-                self.emit("research_gap_detected", "verification", "warning", [r.claim_id])
+    async def _code(self) -> None:
+        code = await self.step("developer", "Write the code", self.developer, self.developer.run,
+                               self.state.requirements, self.state.design)
+        self.state.code = code
+        self.state.code_history.append(code)
+        self.emit("code_generated", "developer", "done", [f.path for f in code.files], version=1, notes=code.notes)
         self.save(self.state)
-        return results
 
-    async def _adaptive_loop(self) -> None:
-        limit = self.settings.extra_rounds(self.state.session.request.mode)
-        round_no = 1
-        while self.state.extra_search_rounds < limit:
-            open_claims = [c for c in self.state.claims.values() if c.status == "insufficient_evidence"]
-            if not open_claims:
-                return
-            self.state.extra_search_rounds += 1
-            round_no += 1
-            new_ids: list[str] = []
-            for c in open_claims:
-                sq = next(s for s in self.state.plan.subquestions if s.id == c.subquestion_id)
-                self.emit("additional_search_started", "orchestrator", "running", [c.id, sq.id], round=round_no)
-                new_ids += await self._discover(sq, extra_query=f"extra:{c.text}")
-            if not new_ids:
-                self.emit("research_gap_detected", "orchestrator", "warning", [c.id for c in open_claims],
-                          note="Extra search found no new sources. Claims stay insufficient.")
-                return
-            await self._extract(new_ids)
-            await self._verify(round_no)
-
-    async def _synthesize(self) -> None:
+    async def _tests(self) -> None:
         st = self.state
-        report = await self.step("synthesis", "Write the cited report", self.synthesizer.run,
-                                 st.plan, st.claims, st.evidence, st.sources)
-        st.report = validate_report(report, set(st.sources))
-        self.emit("report_generated", "synthesis", "done" if not st.report.invalid_citations else "warning",
-                  st.report.references, invalid_citations=st.report.invalid_citations)
+        tests = await self.step("qa", "Write unit tests", self.qa, self.qa.write_tests,
+                                st.requirements, st.design, st.code)
+        st.tests = tests
+        st.traceability = build_traceability(st)
+        self.emit("tests_written", "qa", "done", [f.path for f in tests.files],
+                  tests=[c.test for c in tests.coverage])
+        self.save(st)
+
+    async def _run_tests(self) -> None:
+        st = self.state
+        run_id = f"R{len(st.test_runs) + 1}"
+        run = await self.step("qa", f"Run tests (round {st.fix_rounds})", None, run_tests, st.all_files(), run_id,
+                              st.fix_rounds, self.settings.test_timeout_seconds)
+        st.test_runs.append(run)
+        st.traceability = build_traceability(st)
+        self.emit("test_run_completed", "qa", "done" if run.ok else "warning", [run.id], round=run.round,
+                  passed=run.passed, failed=run.failed, errors=run.errors, ok=run.ok,
+                  results=[r.model_dump() for r in run.results])
+        self.emit("traceability_updated", "qa", "done", [t.story_id for t in st.traceability],
+                  stories={t.story_id: t.status for t in st.traceability})
+        self.save(st)
+
+    async def _test_and_fix(self) -> None:
+        st = self.state
+        limit = self.settings.max_fix_rounds(st.session.request.mode)
+        await self._run_tests()
+        while not st.last_run.ok:
+            if st.fix_rounds >= limit:
+                st.session.stop_reason = f"Tests still fail after {st.fix_rounds} fix round(s)."
+                self.emit("test_run_completed", "orchestrator", "warning", [st.last_run.id],
+                          note=st.session.stop_reason, round=st.last_run.round, ok=False)
+                return
+            st.fix_rounds += 1
+            self.emit("fix_round_started", "orchestrator", "running", [st.last_run.id], round=st.fix_rounds,
+                      failing=[r.name for r in st.last_run.results if r.outcome in ("failed", "error")])
+            code = await self.step("developer", f"Fix round {st.fix_rounds}", self.developer, self.developer.run,
+                                   st.requirements, st.design, st.code, st.last_run)
+            st.code = code
+            st.code_history.append(code)
+            self.emit("code_generated", "developer", "done", [f.path for f in code.files],
+                      version=len(st.code_history), notes=code.notes)
+            await self._run_tests()
+
+    async def _review(self) -> None:
+        st = self.state
+        review = await self.step("reviewer", "Review the final code", self.reviewer, self.reviewer.review,
+                                 st.requirements, st.code, st.last_run)
+        st.review = review
+        self.emit("review_completed", "reviewer", "done" if review.verdict == "approve" else "warning",
+                  verdict=review.verdict, comments=review.comments, security_notes=review.security_notes)
+        self.save(st)

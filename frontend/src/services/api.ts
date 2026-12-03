@@ -1,5 +1,5 @@
 // Frontend-backend contract: docs/api-contracts/api.md. Owner: Nisa.
-import type { Claim, Evidence, ResearchGraph, ResearchReport, ResearchRequest, ResearchSession, Source } from '../types/research'
+import type { AgentExecution, CodeBundle, Design, ProjectGraph, ProjectRequest, ProjectSession, Requirements, Review, StoryTrace, TestBundle, TestRun } from '../types/project'
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
@@ -12,7 +12,7 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000): Pro
     const res = await fetch(`/api${path}`, { ...init, signal: ctrl.signal, headers: { 'Content-Type': 'application/json', ...init?.headers } })
     if (!res.ok) {
       const body = await res.json().catch(() => ({ detail: res.statusText }))
-      throw new ApiError(res.status, body.detail ?? res.statusText)
+      throw new ApiError(res.status, typeof body.detail === 'string' ? body.detail : res.statusText)
     }
     return res.json() as Promise<T>
   } finally {
@@ -20,15 +20,20 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000): Pro
   }
 }
 
+export interface ProjectSummary {
+  session: ProjectSession; requirements: Requirements | null; design: Design | null; executions: AgentExecution[]; fix_rounds: number
+  counts: { stories: number; files: number; tests: number; runs: number }
+}
+
 export const api = {
   health: () => call<{ status: string; mode: 'live' | 'offline' }>('/health'),
-  startResearch: (req: ResearchRequest) => call<{ id: string; run_label: string }>('/research', { method: 'POST', body: JSON.stringify(req) }),
-  history: (q = '') => call<Array<Pick<ResearchSession, 'id' | 'title' | 'status' | 'run_label' | 'favorite' | 'created_at' | 'updated_at'>>>(`/research/history?q=${encodeURIComponent(q)}`),
-  session: (id: string) => call<{ session: ResearchSession }>(`/research/${id}`),
-  graph: (id: string) => call<ResearchGraph>(`/research/${id}/graph`),
-  sources: (id: string) => call<Source[]>(`/research/${id}/sources`),
-  evidence: (id: string) => call<Evidence[]>(`/research/${id}/evidence`),
-  claims: (id: string) => call<{ claims: Claim[] }>(`/research/${id}/claims`),
-  report: (id: string) => call<ResearchReport>(`/research/${id}/report`),
-  eventsUrl: (id: string) => `/api/research/${id}/events`,
+  startProject: (req: ProjectRequest) => call<{ id: string; run_label: string }>('/projects', { method: 'POST', body: JSON.stringify(req) }),
+  history: (q = '') => call<Array<Pick<ProjectSession, 'id' | 'title' | 'status' | 'run_label' | 'favorite' | 'created_at' | 'updated_at'>>>(`/projects/history?q=${encodeURIComponent(q)}`),
+  project: (id: string) => call<ProjectSummary>(`/projects/${id}`),
+  graph: (id: string) => call<ProjectGraph>(`/projects/${id}/graph`),
+  code: (id: string, version?: number) => call<{ versions: number; code: CodeBundle; tests: TestBundle | null }>(`/projects/${id}/code${version ? `?version=${version}` : ''}`),
+  tests: (id: string) => call<{ runs: TestRun[]; fix_rounds: number; stop_reason: string | null }>(`/projects/${id}/tests`),
+  traceability: (id: string) => call<StoryTrace[]>(`/projects/${id}/traceability`),
+  review: (id: string) => call<Review>(`/projects/${id}/review`),
+  eventsUrl: (id: string) => `/api/projects/${id}/events`,
 }

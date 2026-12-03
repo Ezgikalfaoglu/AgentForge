@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AgentForge design · 02-sign-up</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!doctype html><html><head><meta charset="utf-8"><title>AgentForge design · 02-sign-up</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
 <style>
 body{margin:0}
@@ -64,12 +64,11 @@ body{margin:0}
 
 </style>
 </head><body>
-<!-- Design preview only. Sample data, no backend. Source: docs/design/source/SignUp.dc.html -->
 <template id=t>
 <div class="af" style="min-height:900px">
 
 <main style="flex:1;min-width:0;background:#fff;display:flex;flex-direction:column;padding:40px 64px">
-  <div style="display:flex;justify-content:space-between;align-items:center"><a href="00-design-system.html" class="logo" style="padding:0"><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lgp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B5BFF"/><stop offset="1" stop-color="#FF5C9A"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#lgp)"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M20 31 V18"/><path d="M20 20 C20 14 15 12.5 11.5 12.5"/><path d="M20 23 C20 17 25 15.5 28.5 15.5"/></g><circle cx="11" cy="12.5" r="3.4" fill="#FFD23F"/><circle cx="29" cy="15.5" r="3.4" fill="#2DD4A4"/><circle cx="20" cy="31" r="2.6" fill="#fff"/></svg>AgentForge</a><p class="sub" style="font-size:14.5px">Already have an account? <a href="01-sign-in.html" style="color:#3C3CE0;font-weight:800">Sign in</a></p></div>
+  <div style="display:flex;justify-content:space-between;align-items:center"><a href="Main.dc.html" class="logo" style="padding:0"><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lgp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B5BFF"/><stop offset="1" stop-color="#FF5C9A"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#lgp)"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M20 31 V18"/><path d="M20 20 C20 14 15 12.5 11.5 12.5"/><path d="M20 23 C20 17 25 15.5 28.5 15.5"/></g><circle cx="11" cy="12.5" r="3.4" fill="#FFD23F"/><circle cx="29" cy="15.5" r="3.4" fill="#2DD4A4"/><circle cx="20" cy="31" r="2.6" fill="#fff"/></svg>AgentForge</a><p class="sub" style="font-size:14.5px">Already have an account? <a href="SignIn.dc.html" style="color:#3C3CE0;font-weight:800">Sign in</a></p></div>
   <div style="flex:1;display:flex;align-items:center;justify-content:center">
   <div style="width:100%;max-width:440px;display:flex;flex-direction:column;gap:24px">
     <ol aria-label="Sign-up steps" style="list-style:none;margin:0;padding:0;display:flex;gap:8px">
@@ -91,7 +90,7 @@ body{margin:0}
           <sc-for list="{{rules}}" as="r" hint-placeholder-count="4"><li style="{{r.style}}"><span style="{{r.dot}}">{{r.mark}}</span>{{r.label}}</li></sc-for>
         </ul>
       </div>
-      <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;font-weight:500;color:#3B3F63"><input type="checkbox" checked style="width:18px;height:18px;margin-top:2px;accent-color:#5B5BFF">I agree that my questions and reports are stored in this team’s local database.</label>
+      <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;font-weight:500;color:#3B3F63"><input type="checkbox" checked style="width:18px;height:18px;margin-top:2px;accent-color:#5B5BFF">I agree that my requests and generated code are stored in this team’s local database.</label>
       <button class="btn bp bl" style="width:100%" onClick="{{toVerify}}">Create account</button>
     </sc-if>
 
@@ -106,9 +105,9 @@ body{margin:0}
 
     <sc-if value="{{isDone}}" hint-placeholder-val="{{false}}">
       <div style="width:80px;height:80px;border-radius:26px;background:linear-gradient(135deg,#2DD4A4,#5B5BFF);display:flex;align-items:center;justify-content:center"><svg width="40" height="40" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 L10 17 L19 7.5" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-      <div style="display:flex;flex-direction:column;gap:8px"><h1 class="h1">You’re in, Nisa!</h1><p class="sub">Let’s meet your research team and set up a few defaults. You can change everything later in Settings.</p></div>
-      <a href="03-onboarding.html" class="btn bp bl" style="width:100%">Set up my workspace</a>
-      <a href="04-home.html" class="btn bt" style="align-self:center">Skip for now</a>
+      <div style="display:flex;flex-direction:column;gap:8px"><h1 class="h1">You’re in, Nisa!</h1><p class="sub">Let’s meet your AI software team and set up a few defaults. You can change everything later in Settings.</p></div>
+      <a href="Onboarding.dc.html" class="btn bp bl" style="width:100%">Set up my workspace</a>
+      <a href="Launchpad.dc.html" class="btn bt" style="align-self:center">Skip for now</a>
     </sc-if>
   </div>
   </div>
@@ -117,12 +116,12 @@ body{margin:0}
 <section aria-label="What you get" style="flex:0 0 620px;position:relative;overflow:hidden;background:linear-gradient(200deg,#FFF6D6 0%,#FFEFF5 50%,#ECECFF 100%);padding:64px 56px;display:flex;flex-direction:column;justify-content:center;gap:28px">
   <div class="blob" style="width:380px;height:380px;right:-140px;top:-120px;background:radial-gradient(circle,#FFC8DD 0,transparent 66%)"></div>
   <div class="blob" style="width:340px;height:340px;left:-120px;bottom:-140px;background:radial-gradient(circle,#C9F5E6 0,transparent 66%)"></div>
-  <h2 style="position:relative;margin:0;font-size:36px;line-height:1.1;font-weight:800;letter-spacing:-.035em">A research team that<br>shows its work.</h2>
+  <h2 style="position:relative;margin:0;font-size:36px;line-height:1.1;font-weight:800;letter-spacing:-.035em">A software team that<br>shows its work.</h2>
   <div style="position:relative;display:flex;flex-direction:column;gap:14px">
-    <div class="card" style="padding:18px 20px;display:flex;gap:14px;align-items:center"><span aria-hidden="true" style="width:44px;height:44px;border-radius:14px;background:#5B5BFF;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="23" height="23" viewBox="0 0 24 24"><path d="M5 6 H19 M5 12 H15 M5 18 H11" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Plans with you</b><div class="help" style="font-size:13.5px">Your question becomes clear branches you can edit.</div></div></div>
-    <div class="card" style="padding:18px 20px;display:flex;gap:14px;align-items:center;margin-left:28px"><span aria-hidden="true" style="width:44px;height:44px;border-radius:14px;background:#2DD4A4;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="23" height="23" viewBox="0 0 24 24"><path d="M10.5 17 A6.5 6.5 0 1 0 10.5 4 A6.5 6.5 0 1 0 10.5 17 M15.5 15.5 L20 20" fill="none" stroke="#073D2D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Finds real papers</b><div class="help" style="font-size:13.5px">Every source has a DOI or arXiv link you can open.</div></div></div>
-    <div class="card" style="padding:18px 20px;display:flex;gap:14px;align-items:center"><span aria-hidden="true" style="width:44px;height:44px;border-radius:14px;background:#FF8A5B;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="23" height="23" viewBox="0 0 24 24"><path d="M12 3 L19 6 V11 C19 16 15.5 19.5 12 21 C8.5 19.5 5 16 5 11 V6 Z M9 12 L11.2 14.2 L15.5 9.8" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Checks every claim</b><div class="help" style="font-size:13.5px">Supported, conflicting or not enough evidence. Shown plainly.</div></div></div>
-    <div class="card" style="padding:18px 20px;display:flex;gap:14px;align-items:center;margin-left:28px"><span aria-hidden="true" style="width:44px;height:44px;border-radius:14px;background:#FF5C9A;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="23" height="23" viewBox="0 0 24 24"><path d="M12 3 L13.8 9.2 L20 11 L13.8 12.8 L12 19 L10.2 12.8 L4 11 L10.2 9.2 Z" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Writes a cited report</b><div class="help" style="font-size:13.5px">Export to Markdown or JSON when you’re done.</div></div></div>
+    <div class="card" style="padding:18px 20px;display:flex;gap:14px;align-items:center"><span aria-hidden="true" style="width:44px;height:44px;border-radius:14px;background:#5B5BFF;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="23" height="23" viewBox="0 0 24 24"><path d="M5 6 H19 M5 12 H15 M5 18 H11" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Writes clear stories</b><div class="help" style="font-size:13.5px">Your request becomes user stories with testable criteria.</div></div></div>
+    <div class="card" style="padding:18px 20px;display:flex;gap:14px;align-items:center;margin-left:28px"><span aria-hidden="true" style="width:44px;height:44px;border-radius:14px;background:#2DD4A4;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="23" height="23" viewBox="0 0 24 24"><path d="M4 20 H20 M6 20 V10 L12 5 L18 10 V20 M10 20 V14 H14 V20" fill="none" stroke="#073D2D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Designs before coding</b><div class="help" style="font-size:13.5px">Files, components and interfaces are planned first.</div></div></div>
+    <div class="card" style="padding:18px 20px;display:flex;gap:14px;align-items:center"><span aria-hidden="true" style="width:44px;height:44px;border-radius:14px;background:#FF8A5B;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="23" height="23" viewBox="0 0 24 24"><path d="M12 3 L19 6 V11 C19 16 15.5 19.5 12 21 C8.5 19.5 5 16 5 11 V6 Z M9 12 L11.2 14.2 L15.5 9.8" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Tests every criterion</b><div class="help" style="font-size:13.5px">Real pytest runs. Passed, failing or untested, shown plainly.</div></div></div>
+    <div class="card" style="padding:18px 20px;display:flex;gap:14px;align-items:center;margin-left:28px"><span aria-hidden="true" style="width:44px;height:44px;border-radius:14px;background:#FF5C9A;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="23" height="23" viewBox="0 0 24 24"><path d="M2.5 12 C5.5 6.5 18.5 6.5 21.5 12 C18.5 17.5 5.5 17.5 2.5 12 Z M12 15 A3 3 0 1 0 12 9 A3 3 0 1 0 12 15" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Reviews and delivers</b><div class="help" style="font-size:13.5px">Download the code, tests and report as a ZIP.</div></div></div>
   </div>
 </section>
 

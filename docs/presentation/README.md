@@ -9,13 +9,13 @@ charts on slide 10 only after real benchmark runs.
 |---|---|---|
 | 01 | AgentForge (cover) | Melike Şahin |
 | 02 | Team & Implementation Ownership | Melike Şahin |
-| 03 | The Research Problem | Azra Erbaş |
+| 03 | The Problem | Azra Erbaş |
 | 04 | Our Solution | Azra Erbaş |
 | 05 | Multi-Agent Architecture | Ayşe Berfin Özçelik |
 | 06 | Generative AI Methodology | Azra Erbaş |
 | 07 | Technical Implementation | Nisa Nur Aklan |
 | 08 | Live Demonstration | Nisa Nur Aklan (demo lead) |
-| 09 | Evidence Transparency | Türkan Eda Uluçay |
+| 09 | Test Evidence & Traceability | Türkan Eda Uluçay |
 | 10 | Single-Agent vs. Multi-Agent | Ayşe Berfin Özçelik |
 | 11 | Responsible AI & Limitations | Türkan Eda Uluçay |
 | 12 | Technical Challenges & Future Work | Melike Şahin (with one challenge from each developer) |

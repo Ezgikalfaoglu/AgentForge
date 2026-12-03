@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Research Canopy · Pastel-Pop. Full spec: docs/design/design-system.md */
+/* AgentForge · Pastel-Pop. Full spec: docs/design/design-system.md */
 @layer base {
   body { @apply bg-mist text-ink font-sans antialiased; }
   :focus-visible { outline: 3px solid #5B5BFF; outline-offset: 2px; }

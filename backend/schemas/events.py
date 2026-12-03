@@ -1,4 +1,4 @@
-"""Versioned research event schema. The live UI is driven only by these events."""
+"""Versioned project event schema. The live UI is driven only by these events."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -12,14 +12,15 @@ from .models import utcnow
 EVENT_SCHEMA_VERSION = "1.0"
 
 EventType = Literal[
-    "research_started", "plan_created", "subquestion_created", "agent_started", "agent_finished",
-    "source_discovered", "evidence_extracted", "claim_created", "verification_completed",
-    "contradiction_detected", "research_gap_detected", "additional_search_started", "insight_created",
-    "report_generated", "research_completed", "research_failed", "research_cancelled",
+    "project_started", "agent_started", "agent_finished",
+    "requirements_created", "story_created", "design_created", "file_planned",
+    "code_generated", "tests_written", "test_run_completed", "fix_round_started",
+    "review_completed", "traceability_updated", "package_ready",
+    "project_completed", "project_failed", "project_cancelled",
 ]
 
 
-class ResearchEvent(BaseModel):
+class ProjectEvent(BaseModel):
     schema_version: str = EVENT_SCHEMA_VERSION
     id: str = Field(default_factory=lambda: "ev_" + uuid4().hex[:10])
     session_id: str

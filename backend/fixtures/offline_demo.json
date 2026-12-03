@@ -1,44 +1,232 @@
 {
-  "_note": "Offline demo data. The six papers are real (checked arXiv ids). Evidence texts are short summaries written by the team, not quotes. Every session run from this file is labeled offline_demo and must never be shown as live research.",
-  "question": "How do multi-agent AI systems improve research quality compared with single-agent LLM systems, and what limitations remain?",
-  "planner": {
-    "objective": "Compare research quality of multi-agent and single-agent LLM systems and list remaining limitations.",
-    "subquestions": [
-      {"id": "SQ1", "text": "Do multi-agent setups improve factual accuracy over a single model?", "queries": [{"text": "multi-agent debate factual accuracy language models", "api": "any"}]},
-      {"id": "SQ2", "text": "How are agent teams structured and coordinated?", "queries": [{"text": "multi-agent conversation framework LLM", "api": "any"}]},
-      {"id": "SQ3", "text": "What limits and costs remain?", "queries": [{"text": "LLM self-correction limitations", "api": "any"}, {"text": "LLM multi-agent survey challenges", "api": "any"}]}
+  "_note": "Offline demo only. Fixed answers for the request below. Never shown as live results.",
+  "request": "Build a to-do list REST API with add, list and delete, plus unit tests.",
+  "analyst": {
+    "summary": "A small REST API to add, list and delete to-do items, with unit tests.",
+    "assumptions": [
+      "Items live in memory; no database is needed.",
+      "An item has an id, a title and a done flag."
     ],
-    "constraints": ["Peer-reviewed or preprint sources from 2020 onward", "Abstract-level evidence only"],
-    "order": ["SQ1", "SQ3", "SQ2"]
-  },
-  "sources": [
-    {"id": "S1", "title": "Improving Factuality and Reasoning in Language Models through Multiagent Debate", "authors": ["Yilun Du", "Shuang Li", "Antonio Torralba", "Joshua B. Tenenbaum", "Igor Mordatch"], "year": 2023, "source_type": "preprint", "arxiv_id": "2305.14325", "url": "https://arxiv.org/abs/2305.14325", "access": "abstract", "subquestion_ids": ["SQ1"]},
-    {"id": "S2", "title": "Encouraging Divergent Thinking in Large Language Models through Multi-Agent Debate", "authors": ["Tian Liang", "et al."], "year": 2023, "source_type": "preprint", "arxiv_id": "2305.19118", "url": "https://arxiv.org/abs/2305.19118", "access": "abstract", "subquestion_ids": ["SQ1"]},
-    {"id": "S6", "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks", "authors": ["Patrick Lewis", "et al."], "year": 2020, "source_type": "preprint", "arxiv_id": "2005.11401", "url": "https://arxiv.org/abs/2005.11401", "access": "abstract", "subquestion_ids": ["SQ1"]},
-    {"id": "S3", "title": "AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent Conversation", "authors": ["Qingyun Wu", "et al."], "year": 2023, "source_type": "preprint", "arxiv_id": "2308.08155", "url": "https://arxiv.org/abs/2308.08155", "access": "abstract", "subquestion_ids": ["SQ2"]},
-    {"id": "S5", "title": "Large Language Model based Multi-Agents: A Survey of Progress and Challenges", "authors": ["Taicheng Guo", "et al."], "year": 2024, "source_type": "preprint", "arxiv_id": "2402.01680", "url": "https://arxiv.org/abs/2402.01680", "access": "abstract", "subquestion_ids": ["SQ2", "SQ3"]},
-    {"id": "S4", "title": "Large Language Models Cannot Self-Correct Reasoning Yet", "authors": ["Jie Huang", "et al."], "year": 2023, "source_type": "preprint", "arxiv_id": "2310.01798", "url": "https://arxiv.org/abs/2310.01798", "access": "abstract", "subquestion_ids": ["SQ3"]}
-  ],
-  "evidence": {
-    "S1": [{"id": "E1", "subquestion_id": "SQ1", "text": "Several model instances that debate over rounds reached higher factual accuracy and reasoning scores than a single instance."}],
-    "S2": [{"id": "E2", "subquestion_id": "SQ1", "text": "Debate between agents helps a model move away from an early wrong answer instead of repeating it."}],
-    "S6": [{"id": "E6", "subquestion_id": "SQ1", "text": "Grounding generation in retrieved documents improved results on knowledge-intensive tasks."}],
-    "S3": [],
-    "S5": [{"id": "E4", "subquestion_id": "SQ3", "text": "The survey lists evaluation, error spread between agents and cost as open challenges."}],
-    "S4": [{"id": "E5", "subquestion_id": "SQ3", "text": "Without outside feedback, models often fail to improve their reasoning by self-correction."}]
-  },
-  "claims": [
-    {"id": "C1", "text": "Structured multi-agent debate can improve factual accuracy over a single model.", "subquestion_id": "SQ1", "evidence_for": ["E1", "E2", "E6"], "evidence_against": []},
-    {"id": "C2", "text": "Agents can reliably correct each other's reasoning errors.", "subquestion_id": "SQ3", "evidence_for": ["E2"], "evidence_against": ["E5"]},
-    {"id": "C3", "text": "Multi-agent research systems lower the total cost of research.", "subquestion_id": "SQ3", "evidence_for": ["E4"], "evidence_against": []}
-  ],
-  "synthesis": {
-    "title": "Do multi-agent systems make AI research better?",
-    "sections": [
-      {"id": "R1", "title": "Summary", "body_markdown": "The retrieved sources support one narrow claim: letting several model instances debate an answer can improve factual accuracy on benchmark tasks [S1] [S2]. Whether agents reliably correct each other is contested [S2] [S4], and evidence on cost is insufficient."},
-      {"id": "R2", "title": "Key findings", "body_markdown": "Debate between agents improved factual accuracy compared with a single model in the reported experiments [S1], partly by stopping a model from repeating an early wrong answer [S2]. Grounding answers in retrieved documents also helps [S6]."},
-      {"id": "R3", "title": "Where sources disagree", "body_markdown": "Debate may help a model leave a wrong answer [S2], yet models without outside feedback often fail to correct their own reasoning [S4]."},
-      {"id": "R4", "title": "Gaps and limitations", "body_markdown": "No retrieved source measured the total cost of multi-agent research. The survey lists cost as an open challenge [S5]. All evidence is abstract-level."}
+    "stories": [
+      {
+        "id": "US-1",
+        "story": "As a user, I want to add a to-do item with a title, so that I can remember a task.",
+        "acceptance_criteria": [
+          {
+            "id": "US-1.1",
+            "text": "POST /todos with a title returns 201 and the new item"
+          },
+          {
+            "id": "US-1.2",
+            "text": "A new item is not done"
+          }
+        ]
+      },
+      {
+        "id": "US-2",
+        "story": "As a user, I want to see all my to-do items, so that I know what is left.",
+        "acceptance_criteria": [
+          {
+            "id": "US-2.1",
+            "text": "GET /todos returns all items"
+          },
+          {
+            "id": "US-2.2",
+            "text": "The list is empty at the start"
+          }
+        ]
+      },
+      {
+        "id": "US-3",
+        "story": "As a user, I want to delete an item, so that my list stays clean.",
+        "acceptance_criteria": [
+          {
+            "id": "US-3.1",
+            "text": "DELETE /todos/{id} returns 204 and removes the item"
+          }
+        ]
+      },
+      {
+        "id": "US-4",
+        "story": "As a user, I want a clear error when I delete an item that does not exist.",
+        "acceptance_criteria": [
+          {
+            "id": "US-4.1",
+            "text": "DELETE /todos/{id} for an unknown id returns 404"
+          }
+        ]
+      },
+      {
+        "id": "US-5",
+        "story": "As a user, I want empty titles to be rejected, so that the list has no blank items.",
+        "acceptance_criteria": [
+          {
+            "id": "US-5.1",
+            "text": "POST /todos with an empty title returns 422"
+          }
+        ]
+      }
     ]
+  },
+  "architect": {
+    "components": [
+      "FastAPI app with three endpoints",
+      "In-memory storage",
+      "Pydantic models"
+    ],
+    "files": [
+      {
+        "path": "models.py",
+        "purpose": "Pydantic models TodoCreate and Todo",
+        "stories": [
+          "US-1",
+          "US-5"
+        ]
+      },
+      {
+        "path": "storage.py",
+        "purpose": "In-memory store with add, list_all, delete and reset",
+        "stories": [
+          "US-1",
+          "US-2",
+          "US-3"
+        ]
+      },
+      {
+        "path": "todo_api.py",
+        "purpose": "FastAPI app: POST /todos, GET /todos, DELETE /todos/{id}",
+        "stories": [
+          "US-1",
+          "US-2",
+          "US-3",
+          "US-4",
+          "US-5"
+        ]
+      },
+      {
+        "path": "tests/test_todo_api.py",
+        "purpose": "Unit tests written by the QA agent",
+        "stories": []
+      }
+    ],
+    "interfaces": [
+      "POST /todos {title} -> 201 Todo",
+      "GET /todos -> 200 list[Todo]",
+      "DELETE /todos/{todo_id} -> 204, or 404 if unknown",
+      "storage.reset() clears all items (used by tests)"
+    ],
+    "notes": "Keep the state in memory; no database is needed for this request."
+  },
+  "developer": {
+    "files": [
+      {
+        "path": "models.py",
+        "content": "from pydantic import BaseModel\n\n\nclass TodoCreate(BaseModel):\n    title: str\n\n\nclass Todo(BaseModel):\n    id: int\n    title: str\n    done: bool = False\n"
+      },
+      {
+        "path": "storage.py",
+        "content": "from models import Todo\n\n_items: dict[int, Todo] = {}\n_next_id = 1\n\n\ndef reset() -> None:\n    global _next_id\n    _items.clear()\n    _next_id = 1\n\n\ndef add(title: str) -> Todo:\n    global _next_id\n    todo = Todo(id=_next_id, title=title)\n    _items[todo.id] = todo\n    _next_id += 1\n    return todo\n\n\ndef list_all() -> list[Todo]:\n    return list(_items.values())\n\n\ndef delete(todo_id: int) -> bool:\n    return _items.pop(todo_id, None) is not None\n"
+      },
+      {
+        "path": "todo_api.py",
+        "content": "from fastapi import FastAPI\n\nimport storage\nfrom models import Todo, TodoCreate\n\napp = FastAPI(title=\"To-do API\")\n\n\n@app.post(\"/todos\", response_model=Todo, status_code=201)\ndef create_todo(item: TodoCreate) -> Todo:\n    return storage.add(item.title)\n\n\n@app.get(\"/todos\", response_model=list[Todo])\ndef list_todos() -> list[Todo]:\n    return storage.list_all()\n\n\n@app.delete(\"/todos/{todo_id}\", status_code=204)\ndef delete_todo(todo_id: int) -> None:\n    storage.delete(todo_id)\n"
+      }
+    ],
+    "notes": "First version of the API."
+  },
+  "developer_fix": {
+    "files": [
+      {
+        "path": "models.py",
+        "content": "from pydantic import BaseModel, Field\n\n\nclass TodoCreate(BaseModel):\n    title: str = Field(min_length=1)\n\n\nclass Todo(BaseModel):\n    id: int\n    title: str\n    done: bool = False\n"
+      },
+      {
+        "path": "storage.py",
+        "content": "from models import Todo\n\n_items: dict[int, Todo] = {}\n_next_id = 1\n\n\ndef reset() -> None:\n    global _next_id\n    _items.clear()\n    _next_id = 1\n\n\ndef add(title: str) -> Todo:\n    global _next_id\n    todo = Todo(id=_next_id, title=title)\n    _items[todo.id] = todo\n    _next_id += 1\n    return todo\n\n\ndef list_all() -> list[Todo]:\n    return list(_items.values())\n\n\ndef delete(todo_id: int) -> bool:\n    return _items.pop(todo_id, None) is not None\n"
+      },
+      {
+        "path": "todo_api.py",
+        "content": "from fastapi import FastAPI, HTTPException\n\nimport storage\nfrom models import Todo, TodoCreate\n\napp = FastAPI(title=\"To-do API\")\n\n\n@app.post(\"/todos\", response_model=Todo, status_code=201)\ndef create_todo(item: TodoCreate) -> Todo:\n    return storage.add(item.title)\n\n\n@app.get(\"/todos\", response_model=list[Todo])\ndef list_todos() -> list[Todo]:\n    return storage.list_all()\n\n\n@app.delete(\"/todos/{todo_id}\", status_code=204)\ndef delete_todo(todo_id: int) -> None:\n    if not storage.delete(todo_id):\n        raise HTTPException(status_code=404, detail=\"Todo not found\")\n"
+      }
+    ],
+    "notes": "Added title validation and a 404 for unknown ids."
+  },
+  "qa": {
+    "files": [
+      {
+        "path": "tests/test_todo_api.py",
+        "content": "import pytest\nfrom fastapi.testclient import TestClient\n\nimport storage\nfrom todo_api import app\n\nclient = TestClient(app)\n\n\n@pytest.fixture(autouse=True)\ndef clean_store():\n    storage.reset()\n    yield\n\n\ndef test_add_returns_201_and_item():\n    r = client.post(\"/todos\", json={\"title\": \"Buy milk\"})\n    assert r.status_code == 201\n    assert r.json()[\"title\"] == \"Buy milk\"\n    assert r.json()[\"done\"] is False\n\n\ndef test_list_is_empty_at_start():\n    assert client.get(\"/todos\").json() == []\n\n\ndef test_list_returns_added_items():\n    client.post(\"/todos\", json={\"title\": \"A\"})\n    client.post(\"/todos\", json={\"title\": \"B\"})\n    titles = [t[\"title\"] for t in client.get(\"/todos\").json()]\n    assert titles == [\"A\", \"B\"]\n\n\ndef test_delete_removes_item():\n    todo_id = client.post(\"/todos\", json={\"title\": \"A\"}).json()[\"id\"]\n    assert client.delete(f\"/todos/{todo_id}\").status_code == 204\n    assert client.get(\"/todos\").json() == []\n\n\ndef test_delete_unknown_id_returns_404():\n    assert client.delete(\"/todos/999\").status_code == 404\n\n\ndef test_empty_title_is_rejected():\n    assert client.post(\"/todos\", json={\"title\": \"\"}).status_code == 422\n"
+      }
+    ],
+    "notes": "One test per acceptance criterion.",
+    "coverage": [
+      {
+        "test": "test_add_returns_201_and_item",
+        "criteria": [
+          "US-1.1",
+          "US-1.2"
+        ]
+      },
+      {
+        "test": "test_list_is_empty_at_start",
+        "criteria": [
+          "US-2.2"
+        ]
+      },
+      {
+        "test": "test_list_returns_added_items",
+        "criteria": [
+          "US-2.1"
+        ]
+      },
+      {
+        "test": "test_delete_removes_item",
+        "criteria": [
+          "US-3.1"
+        ]
+      },
+      {
+        "test": "test_delete_unknown_id_returns_404",
+        "criteria": [
+          "US-4.1"
+        ]
+      },
+      {
+        "test": "test_empty_title_is_rejected",
+        "criteria": [
+          "US-5.1"
+        ]
+      }
+    ]
+  },
+  "reviewer": {
+    "verdict": "approve",
+    "comments": [
+      "All acceptance criteria are covered by tests and the tests pass.",
+      "State is in memory only; a real product would need a database.",
+      "Consider trimming spaces so a title like '   ' is also rejected."
+    ],
+    "security_notes": []
+  },
+  "baseline": {
+    "files": [
+      {
+        "path": "models.py",
+        "content": "from pydantic import BaseModel\n\n\nclass TodoCreate(BaseModel):\n    title: str\n\n\nclass Todo(BaseModel):\n    id: int\n    title: str\n    done: bool = False\n"
+      },
+      {
+        "path": "storage.py",
+        "content": "from models import Todo\n\n_items: dict[int, Todo] = {}\n_next_id = 1\n\n\ndef reset() -> None:\n    global _next_id\n    _items.clear()\n    _next_id = 1\n\n\ndef add(title: str) -> Todo:\n    global _next_id\n    todo = Todo(id=_next_id, title=title)\n    _items[todo.id] = todo\n    _next_id += 1\n    return todo\n\n\ndef list_all() -> list[Todo]:\n    return list(_items.values())\n\n\ndef delete(todo_id: int) -> bool:\n    return _items.pop(todo_id, None) is not None\n"
+      },
+      {
+        "path": "todo_api.py",
+        "content": "from fastapi import FastAPI\n\nimport storage\nfrom models import Todo, TodoCreate\n\napp = FastAPI(title=\"To-do API\")\n\n\n@app.post(\"/todos\", response_model=Todo, status_code=201)\ndef create_todo(item: TodoCreate) -> Todo:\n    return storage.add(item.title)\n\n\n@app.get(\"/todos\", response_model=list[Todo])\ndef list_todos() -> list[Todo]:\n    return storage.list_all()\n\n\n@app.delete(\"/todos/{todo_id}\", status_code=204)\ndef delete_todo(todo_id: int) -> None:\n    storage.delete(todo_id)\n"
+      },
+      {
+        "path": "tests/test_todo_api.py",
+        "content": "import pytest\nfrom fastapi.testclient import TestClient\n\nimport storage\nfrom todo_api import app\n\nclient = TestClient(app)\n\n\n@pytest.fixture(autouse=True)\ndef clean_store():\n    storage.reset()\n    yield\n\n\ndef test_add_returns_201_and_item():\n    r = client.post(\"/todos\", json={\"title\": \"Buy milk\"})\n    assert r.status_code == 201\n    assert r.json()[\"title\"] == \"Buy milk\"\n    assert r.json()[\"done\"] is False\n\n\ndef test_list_is_empty_at_start():\n    assert client.get(\"/todos\").json() == []\n\n\ndef test_list_returns_added_items():\n    client.post(\"/todos\", json={\"title\": \"A\"})\n    client.post(\"/todos\", json={\"title\": \"B\"})\n    titles = [t[\"title\"] for t in client.get(\"/todos\").json()]\n    assert titles == [\"A\", \"B\"]\n\n\ndef test_delete_removes_item():\n    todo_id = client.post(\"/todos\", json={\"title\": \"A\"}).json()[\"id\"]\n    assert client.delete(f\"/todos/{todo_id}\").status_code == 204\n    assert client.get(\"/todos\").json() == []\n\n\ndef test_delete_unknown_id_returns_404():\n    assert client.delete(\"/todos/999\").status_code == 404\n\n\ndef test_empty_title_is_rejected():\n    assert client.post(\"/todos\", json={\"title\": \"\"}).status_code == 422\n"
+      }
+    ],
+    "notes": "Code and tests in one answer."
   }
 }

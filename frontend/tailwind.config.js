@@ -1,4 +1,4 @@
-/** Research Canopy · Pastel-Pop tokens. Keep in sync with src/styles/tokens.css and docs/design/design-system.md */
+/** AgentForge · Pastel-Pop tokens. Keep in sync with src/styles/tokens.css and docs/design/design-system.md */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {

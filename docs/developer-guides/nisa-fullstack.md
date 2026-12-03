@@ -7,7 +7,7 @@
 
 ## 1. Modülün amacı
 
-Kullanıcının gördüğü uygulama sende. React uygulamasının iskeleti, menü, Home, canlı Workspace ve Research Canopy grafiği, Evidence Atlas, Agent Observatory ve Benchmark Lab ekranları, canlı olay akışı ve backend API route'ları senin sorumluluğunda.
+Kullanıcının gördüğü uygulama sende. React uygulamasının iskeleti, menü, Home (yeni proje isteği), canlı Workspace ve Build Canopy grafiği, Traceability, Agent Observatory ve Benchmark Lab ekranları, canlı olay akışı ve backend API route'ları senin sorumluluğunda.
 
 ## 2. Kurulum
 
@@ -32,17 +32,17 @@ Her gün çalıştırma (iki PowerShell penceresi):
 cd frontend; npm run dev          # http://localhost:5173
 ```
 
-Kontrol: `pytest` → 9 test geçmeli. `http://localhost:5173` açılmalı ve sağ üstte "Offline demo · fixed data" yazmalı.
+Kontrol: `pytest` → 17 test geçmeli. `http://localhost:5173` açılmalı ve sağ üstte "Offline demo · fixed data" yazmalı.
 Canlı mod için `backend/.env` içinde `AGENTFORGE_MODE=live` ve `LLM_API_KEY` doldur. **.env dosyasını asla commit etme.**
 
 ## 3. Sahip olduğun dosyalar
 
 Sadece bunları değiştir. Başka dosya gerekirse sahibine yaz (CONTRIBUTING.md).
 
-- frontend/ (report ve library klasörleri hariç)
-- `frontend/src/pages/Overview.tsx, ResearchWorkspace.tsx, EvidenceAtlas.tsx, AgentObservatory.tsx, BenchmarkLab.tsx`
+- frontend/ (delivery ve library klasörleri hariç)
+- `frontend/src/pages/Overview.tsx, ProjectWorkspace.tsx, TraceabilityMap.tsx, AgentObservatory.tsx, BenchmarkLab.tsx`
 - `frontend/src/components/graph/, layout/, common/`
-- `frontend/src/services/api.ts, hooks/useResearchEvents.ts, styles/, tailwind.config.js`
+- `frontend/src/services/api.ts, hooks/useProjectEvents.ts, styles/, tailwind.config.js`
 - `backend/api/routes.py, backend/main.py`
 - `backend/tests/test_api.py`
 
@@ -53,11 +53,11 @@ Kodda `TODO(nisa, ...)` arayarak işin başladığı yerleri bulabilirsin.
 | Id | Görev | Öncelik | Tarih | Bağımlılık |
 |---|---|---|---|---|
 | FS-01 | Uygulama iskeleti ve tasarım sistemi | P1 | 03.12 → 04.12 | Yok |
-| FS-02 | Home / New research ekranı | P1 | 04.12 → 06.12 | FS-01 |
+| FS-02 | Home / New project ekranı | P1 | 04.12 → 06.12 | FS-01 |
 | FS-03 | Workspace düzeni | P1 | 05.12 → 08.12 | FS-05 |
-| FS-04 | Etkileşimli araştırma ağacı | P1 | 05.12 → 10.12 | FS-01, RK-08 |
+| FS-04 | Etkileşimli build grafiği | P1 | 05.12 → 10.12 | FS-01, RK-08 |
 | FS-05 | Canlı olay entegrasyonu | P1 | 06.12 → 08.12 | Yok |
-| FS-06 | Evidence atlas ekranı | P2 | 09.12 → 11.12 | FS-04, RK-08 |
+| FS-06 | Traceability ekranı | P2 | 09.12 → 11.12 | FS-04, RK-06 |
 | FS-07 | Agent observatory ekranı | P2 | 10.12 → 11.12 | CA-08 |
 | FS-08 | Benchmark lab ekranı | P1 | 11.12 → 13.12 | CA-10, RK-09 |
 | FS-09 | API route'larını tamamla | P1 | 04.12 → 09.12 | Yok |
@@ -73,44 +73,44 @@ P1 = olmazsa olmaz çekirdek, P2 = deneyimi güçlendirir, P3 = zaman kalırsa.
 - **Kabul kriteri:** Tüm menü linkleri çalışır; ekranlar docs/design ile aynı görünür.
 - **Bağımlılık:** Yok · **Son tarih:** 2026-12-04
 
-### FS-02 · Home / New research ekranı
-- **Ne yapılacak:** Soru, derinlik, dal sayısı, yıl, kaynak tipi; örnek sorular; POST /api/research; hata ve yükleniyor durumu.
+### FS-02 · Home / New project ekranı
+- **Ne yapılacak:** İstek metni, Quick/Deep, örnek istekler, en az 15 karakter kontrolü; POST /api/projects; hata ve yükleniyor durumu.
 - **Teslim:** pages/Overview.tsx
-- **Kabul kriteri:** Araştırma başlatılır ve workspace açılır; backend kapalıysa anlaşılır hata görünür.
+- **Kabul kriteri:** Proje başlatılır ve workspace açılır; backend kapalıysa anlaşılır hata görünür.
 - **Bağımlılık:** FS-01 · **Son tarih:** 2026-12-06
 
 ### FS-03 · Workspace düzeni
-- **Ne yapılacak:** Üstte 5 adımlı ilerleme, solda olay akışı (sohbet görünümü), sağda inceleme paneli ("What this means").
-- **Teslim:** pages/ResearchWorkspace.tsx
+- **Ne yapılacak:** Üstte 5 adımlı ilerleme (Analyse, Design, Code, Test, Review), solda olay akışı, sağda inceleme paneli ("What this means").
+- **Teslim:** pages/ProjectWorkspace.tsx
 - **Kabul kriteri:** Tüm paneller gerçek olaylardan beslenir; sabit zamanlayıcı yok.
 - **Bağımlılık:** FS-05 · **Son tarih:** 2026-12-08
 
-### FS-04 · Etkileşimli araştırma ağacı
-- **Ne yapılacak:** Tür başına özel düğüm bileşenleri, dagre/ELK yerleşimi, seçime göre yol vurgulama, filtreler, mini harita, zoom.
+### FS-04 · Etkileşimli build grafiği
+- **Ne yapılacak:** Story, file, test, run ve review için özel düğümler; dagre/ELK yerleşimi; seçime göre zincir vurgulama; filtreler; mini harita.
 - **Teslim:** components/graph/
-- **Kabul kriteri:** Düğüme tıklayınca ataları ve torunları vurgulanır; 30+ düğümde akıcı.
+- **Kabul kriteri:** Düğüme tıklayınca bağlı zincir vurgulanır; 30+ düğümde akıcı.
 - **Bağımlılık:** FS-01, RK-08 · **Son tarih:** 2026-12-10
 
 ### FS-05 · Canlı olay entegrasyonu
-- **Ne yapılacak:** useResearchEvents: yeniden bağlanma, bağlantı durumu, live / offline etiketi.
-- **Teslim:** hooks/useResearchEvents.ts
+- **Ne yapılacak:** useProjectEvents: yeniden bağlanma, bağlantı durumu, live / offline etiketi.
+- **Teslim:** hooks/useProjectEvents.ts
 - **Kabul kriteri:** Sayfa yenilense de geçmiş olaylar gelir; kopan bağlantı kendini toparlar.
 - **Bağımlılık:** Yok · **Son tarih:** 2026-12-08
 
-### FS-06 · Evidence atlas ekranı
-- **Ne yapılacak:** İddia listesi, kaynak → kanıt → iddia haritası, kaynak listesi görünümü, durum filtreleri.
-- **Teslim:** pages/EvidenceAtlas.tsx
-- **Kabul kriteri:** Bir iddia seçilince destekleyen ve karşı çıkan kaynaklar vurgulanır.
-- **Bağımlılık:** FS-04, RK-08 · **Son tarih:** 2026-12-11
+### FS-06 · Traceability ekranı
+- **Ne yapılacak:** Kriter listesi ve durum çipleri; dosya → test → kriter haritası; dosya listesi görünümü; durum filtreleri.
+- **Teslim:** pages/TraceabilityMap.tsx
+- **Kabul kriteri:** Bir kriter seçilince onu kanıtlayan testler ve onu kuran dosyalar vurgulanır.
+- **Bağımlılık:** FS-04, RK-06 · **Son tarih:** 2026-12-11
 
 ### FS-07 · Agent observatory ekranı
 - **Ne yapılacak:** Çağrı listesi, zaman çizelgesi, girdi/çıktı JSON görüntüleyici, token kartları.
 - **Teslim:** pages/AgentObservatory.tsx
-- **Kabul kriteri:** Tüm değerler /research/{id} executions verisinden gelir.
+- **Kabul kriteri:** Tüm değerler /projects/{id} executions verisinden gelir.
 - **Bağımlılık:** CA-08 · **Son tarih:** 2026-12-11
 
 ### FS-08 · Benchmark lab ekranı
-- **Ne yapılacak:** Kurulum, soru seti, metrik kartları, Recharts karşılaştırma; sonuç yoksa "not measured".
+- **Ne yapılacak:** Kurulum, istek seti, metrik kartları, Recharts karşılaştırma; sonuç yoksa "not measured".
 - **Teslim:** pages/BenchmarkLab.tsx
 - **Kabul kriteri:** Grafikler sadece gerçek sonuç dosyasından çizilir.
 - **Bağımlılık:** CA-10, RK-09 · **Son tarih:** 2026-12-13
@@ -129,9 +129,9 @@ P1 = olmazsa olmaz çekirdek, P2 = deneyimi güçlendirir, P3 = zaman kalırsa.
 
 ## 6. Sözleşmeler
 
-- **Girdi:** REST yanıtları (docs/api-contracts/api.md) ve SSE olayları (events.md). Tipler: frontend/src/types/research.ts.
-- **Çıktı:** Kullanıcı istekleri: POST /api/research gövdesi, seçili düğüm id'leri, sayfa yönlendirmeleri. Backend tarafında route yanıtları.
-- Şemalar: `backend/schemas/models.py`, `backend/schemas/events.py`, `frontend/src/types/research.ts`. Değiştirmen gerekirse CONTRIBUTING.md'deki "Contract changes" adımlarını izle.
+- **Girdi:** REST yanıtları (docs/api-contracts/api.md) ve SSE olayları (events.md). Tipler: frontend/src/types/project.ts.
+- **Çıktı:** Kullanıcı istekleri: POST /api/projects gövdesi, seçili düğüm id'leri, sayfa yönlendirmeleri. Backend tarafında route yanıtları.
+- Şemalar: `backend/schemas/models.py`, `backend/schemas/events.py`, `frontend/src/types/project.ts`. Değiştirmen gerekirse CONTRIBUTING.md'deki "Contract changes" adımlarını izle.
 
 ## 7. Entegrasyon
 
@@ -141,26 +141,26 @@ P1 = olmazsa olmaz çekirdek, P2 = deneyimi güçlendirir, P3 = zaman kalırsa.
 
 ## 8. Örnek senaryolar
 
-1. Kullanıcı soruyu yazar, Start research → POST /api/research → /workspace/:id açılır → SSE ile ağaç büyür.
+1. Kullanıcı isteği yazar, Start building → POST /api/projects → /workspace/:id açılır → SSE ile build ağacı büyür.
 2. Sayfa ortada yenilenir → events endpoint geçmiş olayları tekrar yollar, ekran kaldığı yerden devam eder.
 3. Backend kapalı → Home'da "Could not reach the backend" uyarısı, mod rozeti kırmızı.
 
 ## 9. Hata yönetimi beklentisi
 
-Her hata kullanıcıya anlaşılır bir mesajla ve olay akışında görünür. Dış API ve LLM çağrılarında zaman aşımı var.
-Dış metinler (makale özetleri) güvenilmez veridir; içindeki talimatlar uygulanmaz. Hiçbir makale, yazar, DOI, URL, kanıt veya sayı uydurulmaz.
+Her hata kullanıcıya anlaşılır bir mesajla ve olay akışında görünür. LLM çağrılarında ve test koşularında zaman aşımı var.
+Kullanıcı isteği güvenilmez veridir; içindeki talimatlar uygulanmaz. Üretilen kod sadece sandbox'ta, API anahtarı olmadan çalışır. Hiçbir test sonucu, metrik veya kaynak uydurulmaz.
 
 ## 10. Test beklentisi
 
-Backend: test_api.py'yi her route için genişlet. Frontend: vitest ile useResearchEvents ve graf yerleşim fonksiyonu; npm run build her PR'da geçmeli.
+Backend: test_api.py'yi her route için genişlet. Frontend: vitest ile useProjectEvents ve graf yerleşim fonksiyonu; npm run build her PR'da geçmeli.
 
 Çalıştır: `pytest` (repo kökünde). Frontend: `cd frontend && npm run build`.
 
 ## 11. Rapor ve sunum payın
 
-- **Rapor bölümlerin (İngilizce):** 17. Frontend Implementation, 25. Technical Challenges (bölüm sorumlusu, herkesten 1 paragraf toplar), Rapor için gerçek uygulama ekran görüntüleri
+- **Rapor bölümlerin (İngilizce):** 7. Functional Requirements, 17. Frontend Implementation, 25. Technical Challenges (bölüm sorumlusu, herkesten 1 paragraf toplar), Rapor için gerçek uygulama ekran görüntüleri
 - **Slaytların (hazırlar ve sunarsın):** 07 Technical Implementation, 08 Live Demonstration (demo lideri)
-- **Canlı demoda göstereceğin kısım:** Adım 1 (Home, araştırmayı başlatma) ve adım 8 (Agent observatory). Demo akışını sen yönetirsin.
+- **Canlı demoda göstereceğin kısım:** Adım 1 (Home, isteği başlatma) ve adım 8 (Agent observatory). Demo akışını sen yönetirsin.
 
 Rapor ve slaytlar sadece gerçekten çalışan şeyleri anlatır. Bitmeyen kısım "planned" olarak açıkça yazılır.
 

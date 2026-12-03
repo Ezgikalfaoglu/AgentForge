@@ -1,0 +1,136 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-02T00:35:00Z"
+ },
+ "title": "AgentForge \u2013 AI Software Development Team",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 2480,
+   "title": "00 \u00b7 Design system"
+  },
+  "SignIn.dc.html": {
+   "x": 1560,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "01 \u00b7 Sign in",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SignUp.dc.html": {
+   "x": 3120,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "02 \u00b7 Create account",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Onboarding.dc.html": {
+   "x": 4680,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "03 \u00b7 Onboarding",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Launchpad.dc.html": {
+   "x": 1560,
+   "y": 1020,
+   "w": 1440,
+   "h": 1080,
+   "title": "04 \u00b7 Home \u00b7 New project",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Workspace.dc.html": {
+   "x": 3120,
+   "y": 1020,
+   "w": 1440,
+   "h": 1000,
+   "title": "05 \u00b7 Live workspace",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Traceability.dc.html": {
+   "x": 4680,
+   "y": 1020,
+   "w": 1440,
+   "h": 1240,
+   "title": "06 \u00b7 Traceability map",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "DeliveryStudio.dc.html": {
+   "x": 1560,
+   "y": 2400,
+   "w": 1440,
+   "h": 1160,
+   "title": "07 \u00b7 Delivery studio",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Library.dc.html": {
+   "x": 3120,
+   "y": 2400,
+   "w": 1440,
+   "h": 1300,
+   "title": "08 \u00b7 Projects",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Observatory.dc.html": {
+   "x": 4680,
+   "y": 2400,
+   "w": 1440,
+   "h": 1180,
+   "title": "09 \u00b7 Agent observatory",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "BenchmarkLab.dc.html": {
+   "x": 3120,
+   "y": 3920,
+   "w": 1440,
+   "h": 1110,
+   "title": "10 \u00b7 Benchmark lab",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Settings.dc.html": {
+   "x": 4680,
+   "y": 3920,
+   "w": 1440,
+   "h": 980,
+   "title": "11 \u00b7 Settings & profile",
+   "expand": "fill",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "SignIn.dc.html",
+  "SignUp.dc.html",
+  "Onboarding.dc.html",
+  "Launchpad.dc.html",
+  "Workspace.dc.html",
+  "Traceability.dc.html",
+  "DeliveryStudio.dc.html",
+  "Library.dc.html",
+  "Observatory.dc.html",
+  "BenchmarkLab.dc.html",
+  "Settings.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}

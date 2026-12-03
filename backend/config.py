@@ -23,19 +23,19 @@ class Settings(BaseModel):
     llm_api_key: str = ""
     llm_model: str = "gpt-4o-mini"
     llm_base_url: str | None = None
-    llm_timeout_seconds: float = 60
-    openalex_email: str = ""
-    http_timeout_seconds: float = 20
+    llm_timeout_seconds: float = 90
     token_budget_quick: int = 40_000
     token_budget_deep: int = 120_000
-    max_extra_search_rounds: int = 2
+    max_fix_rounds_quick: int = 1
+    max_fix_rounds_deep: int = 3
+    test_timeout_seconds: int = 60
     db_path: str = str(BACKEND_DIR / "data" / "agentforge.db")
 
     def token_budget(self, mode: str) -> int:
         return self.token_budget_deep if mode == "deep" else self.token_budget_quick
 
-    def extra_rounds(self, mode: str) -> int:
-        return self.max_extra_search_rounds if mode == "deep" else 1
+    def max_fix_rounds(self, mode: str) -> int:
+        return self.max_fix_rounds_deep if mode == "deep" else self.max_fix_rounds_quick
 
 
 @lru_cache
@@ -47,11 +47,11 @@ def get_settings() -> Settings:
         llm_api_key=env("LLM_API_KEY", ""),
         llm_model=env("LLM_MODEL", "gpt-4o-mini"),
         llm_base_url=env("LLM_BASE_URL") or None,
-        llm_timeout_seconds=float(env("LLM_TIMEOUT_SECONDS", "60")),
-        openalex_email=env("OPENALEX_EMAIL", ""),
-        http_timeout_seconds=float(env("HTTP_TIMEOUT_SECONDS", "20")),
+        llm_timeout_seconds=float(env("LLM_TIMEOUT_SECONDS", "90")),
         token_budget_quick=int(env("TOKEN_BUDGET_QUICK", "40000")),
         token_budget_deep=int(env("TOKEN_BUDGET_DEEP", "120000")),
-        max_extra_search_rounds=int(env("MAX_EXTRA_SEARCH_ROUNDS", "2")),
+        max_fix_rounds_quick=int(env("MAX_FIX_ROUNDS_QUICK", "1")),
+        max_fix_rounds_deep=int(env("MAX_FIX_ROUNDS_DEEP", "3")),
+        test_timeout_seconds=int(env("TEST_TIMEOUT_SECONDS", "60")),
         db_path=env("DB_PATH") or str(BACKEND_DIR / "data" / "agentforge.db"),
     )

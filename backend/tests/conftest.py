@@ -1,12 +1,13 @@
+import json
+
 import pytest
 
 from backend.config import Settings
-from backend.core.llm import BudgetedLLM, OfflineLLM
-from backend.core.state import ResearchState
-from backend.schemas.models import ResearchRequest, ResearchSession
-from backend.services.search import FixtureSearch
+from backend.core.llm import FIXTURE, BudgetedLLM, OfflineLLM
+from backend.core.state import ProjectState
+from backend.schemas.models import ProjectRequest, ProjectSession
 
-QUESTION = "How do multi-agent AI systems improve research quality compared with single-agent LLM systems, and what limitations remain?"
+REQUEST = json.loads(FIXTURE.read_text(encoding="utf-8"))["request"]
 
 
 @pytest.fixture
@@ -16,15 +17,10 @@ def settings(tmp_path):
 
 @pytest.fixture
 def state():
-    req = ResearchRequest(question=QUESTION, mode="deep", branches=3)
-    return ResearchState(session=ResearchSession(id="rs_test", title="test", request=req))
+    req = ProjectRequest(description=REQUEST, mode="quick")
+    return ProjectState(session=ProjectSession(id="pj_test", title="test", request=req))
 
 
 @pytest.fixture
 def llm():
     return BudgetedLLM(OfflineLLM(), 120_000)
-
-
-@pytest.fixture
-def search():
-    return FixtureSearch()

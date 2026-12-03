@@ -1,52 +1,60 @@
 """Benchmark metrics.  Owner: Eda.
 
-Each function takes a finished ResearchState and returns a float, or None when the metric
-cannot be measured for that run. Never return a guessed value.
+Each function takes a finished ProjectState and returns a float, or None when the metric cannot be
+measured for that run. Nothing is estimated. Human-judged metrics (code quality rubric) are read
+from evaluation/results/ratings.csv, never generated.
 
-Implemented as the reference example: citation_validity.
-TODO(eda, RK-09): source_relevance (documented rubric), unsupported_claim_rate, research_coverage,
-evidence_traceability, completion and iteration counts. Human-judged metrics read from
-evaluation/results/ratings.csv (see docs/architecture/evaluation.md).
+TODO(eda, RK-09): criteria_coverage for the baseline (it has no coverage map: map tests to criteria
+with the rubric in docs/architecture/evaluation.md), and unit tests with hand-made states.
+TODO(eda, RK-10): hidden reference tests per request (evaluation/reference_tests/) so both systems
+are also judged by tests they did not write.
 """
 from __future__ import annotations
 
-from ..core.state import ResearchState
+from ..core.state import ProjectState
 
 
-def citation_validity(state: ResearchState) -> float | None:
-    if not state.report:
-        return None
-    total = sum(len(s.citations) for s in state.report.sections)
-    if total == 0:
-        return None
-    valid = sum(1 for s in state.report.sections for c in s.citations if c in state.sources)
-    return valid / total
+def final_pass_rate(state: ProjectState) -> float | None:
+    run = state.last_run
+    return run.pass_rate if run and run.total else None
 
 
-def execution_seconds(state: ResearchState) -> float | None:
-    s = state.session
-    return (s.updated_at - s.created_at).total_seconds() if s.status == "completed" else None
+def first_run_pass_rate(state: ProjectState) -> float | None:
+    run = state.test_runs[0] if state.test_runs else None
+    return run.pass_rate if run and run.total else None
 
 
-def tokens_used(state: ResearchState) -> float | None:
+def criteria_coverage(state: ProjectState) -> float | None:
+    """Share of acceptance criteria that at least one test claims to check."""
+    crits = [c for t in state.traceability for c in t.criteria]
+    return sum(c.status != "untested" for c in crits) / len(crits) if crits else None
+
+
+def criteria_passed(state: ProjectState) -> float | None:
+    crits = [c for t in state.traceability for c in t.criteria]
+    return sum(c.status == "passed" for c in crits) / len(crits) if crits else None
+
+
+def fix_rounds(state: ProjectState) -> float:
+    return float(state.fix_rounds)
+
+
+def tokens_used(state: ProjectState) -> float | None:
     return float(state.session.tokens_used) if state.session.tokens_used else None
 
 
-def research_iterations(state: ResearchState) -> float:
-    return float(state.extra_search_rounds)
+def execution_seconds(state: ProjectState) -> float | None:
+    s = state.session
+    return (s.updated_at - s.created_at).total_seconds() if s.status in ("completed", "failed") else None
 
 
-def unsupported_claim_rate(state: ResearchState) -> float | None:
-    raise NotImplementedError("owner: Eda, task RK-09")
+def review_approved(state: ProjectState) -> float | None:
+    return None if not state.review else float(state.review.verdict == "approve")
 
 
-def research_coverage(state: ResearchState) -> float | None:
-    raise NotImplementedError("owner: Eda, task RK-09")
+ALL = {f.__name__: f for f in (final_pass_rate, first_run_pass_rate, criteria_coverage, criteria_passed,
+                               fix_rounds, tokens_used, execution_seconds, review_approved)}
 
 
-def evidence_traceability(state: ResearchState) -> float | None:
-    raise NotImplementedError("owner: Eda, task RK-09")
-
-
-ALL = {"citation_validity": citation_validity, "execution_seconds": execution_seconds,
-       "tokens_used": tokens_used, "research_iterations": research_iterations}
+def measure(state: ProjectState) -> dict[str, float | None]:
+    return {name: fn(state) for name, fn in ALL.items()}

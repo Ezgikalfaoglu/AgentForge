@@ -1,4 +1,4 @@
-"""Research library operations.  Owner: Melike.
+"""Project library operations.  Owner: Melike.
 
 TODO(melike, AF-02..AF-04): implement each function on top of database.Database and cover
 it with tests. The API already routes to these functions and returns 501 until they exist.
@@ -12,7 +12,7 @@ def search(db: Database, text: str = "", status: str | None = None, favorite: bo
     rows = db.list()
     if text:
         t = text.lower()
-        rows = [r for r in rows if t in r["title"].lower() or t in r["question"].lower()]
+        rows = [r for r in rows if t in r["title"].lower() or t in r["description"].lower()]
     if status:
         rows = [r for r in rows if r["status"] == status]
     if favorite is not None:

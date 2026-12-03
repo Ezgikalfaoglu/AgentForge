@@ -6,11 +6,11 @@ Simple on purpose: one feature branch per developer, pull requests into `develop
 |---|---|---|
 | `main` | Ezginur (PM) | Release only. Demo freeze on 17 Dec. |
 | `develop` | Ezginur (PM) | Integration branch. Must always run in offline mode. |
-| `feature/core-ai-system` | Ayşe Berfin | `backend/core/`, `backend/agents/verification.py`, `backend/agents/base.py`, `backend/benchmark/baseline.py`, `backend/benchmark/runner.py`, `backend/prompts/verification.md`, `backend/prompts/baseline.md` |
-| `feature/research-knowledge-engine` | Türkan Eda | `backend/agents/discovery.py`, `backend/agents/evidence.py`, `backend/services/search.py`, `backend/services/sources.py`, `backend/services/knowledge_graph.py`, `backend/benchmark/metrics.py`, `backend/prompts/evidence.md` |
-| `feature/fullstack-workspace` | Nisa Nur | `frontend/` (except report + library folders), `backend/api/` |
-| `feature/generative-ai-report` | Azra | `backend/agents/planner.py`, `backend/agents/synthesis.py`, `backend/prompts/planner.md`, `backend/prompts/synthesis.md`, `backend/services/report.py`, `frontend/src/pages/ResearchReport.tsx`, `frontend/src/components/report/` |
-| `feature/library-export` | Melike | `backend/database.py`, `backend/services/history.py`, `backend/services/export.py`, `frontend/src/pages/ResearchLibrary.tsx`, `frontend/src/components/library/`, `frontend/src/components/ExportMenu.tsx`, `frontend/src/data/researchExamples.ts`, sign-in / sign-up / onboarding / settings pages |
+| `feature/core-ai-system` | Ayşe Berfin | `backend/core/` (except `traceability.py`), `backend/agents/base.py`, `backend/benchmark/baseline.py`, `backend/benchmark/runner.py`, `backend/prompts/baseline.md`, `evaluation/evaluation_runner.py` |
+| `feature/code-quality-engine` | Türkan Eda | `backend/agents/developer.py`, `backend/agents/qa.py`, `backend/prompts/developer.md`, `backend/prompts/qa_tests.md`, `backend/core/traceability.py`, `backend/services/project_graph.py`, `backend/benchmark/metrics.py`, `evaluation/requests.json`, `evaluation/reference_tests/` |
+| `feature/fullstack-workspace` | Nisa Nur | `frontend/` (except delivery + library folders), `backend/api/`, `backend/main.py` |
+| `feature/generative-ai-report` | Azra | `backend/agents/analyst.py`, `backend/agents/architect.py`, `backend/agents/reviewer.py`, `backend/prompts/analyst.md`, `backend/prompts/architect.md`, `backend/prompts/qa_review.md`, `backend/services/delivery.py`, `frontend/src/pages/DeliveryStudio.tsx`, `frontend/src/components/delivery/` |
+| `feature/library-export` | Melike | `backend/database.py`, `backend/services/history.py`, `backend/services/export.py`, `frontend/src/pages/ProjectLibrary.tsx`, `frontend/src/components/library/`, `frontend/src/components/ExportMenu.tsx`, `frontend/src/data/requestExamples.ts`, sign-in / sign-up / onboarding / settings pages |
 
 Shared files (`backend/schemas/`, `frontend/src/types/`) belong to nobody alone: see "Contract changes".
 
@@ -20,7 +20,7 @@ Shared files (`backend/schemas/`, `frontend/src/types/`) belong to nobody alone:
 git checkout feature/<your-branch>
 git pull origin develop            # every morning: take the latest integration work
 # ... code + tests ...
-git add -A && git commit -m "feat: implement research planner agent"
+git add -A && git commit -m "feat: implement requirements analyst agent"
 git push
 ```
 
@@ -29,7 +29,7 @@ Open a pull request `feature/... → develop` when one backlog task is done.
 ## Commit messages
 
 `type: short description` with type = `feat`, `fix`, `test`, `docs`, `refactor`, `chore`.
-Examples: `feat: add evidence graph relationships`, `fix: resolve source deduplication`, `test: validate citation references`.
+Examples: `feat: add coverage map validation`, `fix: stop fix loop on repeated failures`, `test: reviewer cannot approve failing tests`.
 
 ## Pull request checklist
 
@@ -43,15 +43,15 @@ Examples: `feat: add evidence graph relationships`, `fix: resolve source dedupli
 ## Merge order (dependencies)
 
 1. Contracts (`schemas/`, `types/`) are frozen on 3 Dec.
-2. `core-ai-system` and `research-knowledge-engine` first (agents need search + orchestrator).
-3. `generative-ai-report` next (planner + synthesis on top of the core).
+2. `core-ai-system` and `code-quality-engine` first (the team needs the orchestrator, sandbox, developer and QA).
+3. `generative-ai-report` next (analyst, architect and reviewer on top of the core).
 4. `fullstack-workspace` and `library-export` merge continuously; the UI uses the offline demo until live data works.
 5. 11 Dec: everything integrated in `develop`. 17 Dec: `develop → main`, demo freeze.
 
 ## Contract changes
 
 1. Open an issue named `contract: <change>` and tag every affected owner.
-2. Change `backend/schemas/` and `frontend/src/types/research.ts` in the same pull request.
+2. Change `backend/schemas/` and `frontend/src/types/project.ts` in the same pull request.
 3. Update `docs/api-contracts/`. Bump `EVENT_SCHEMA_VERSION` if an event changes shape.
 
 ## Definition of done

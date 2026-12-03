@@ -32,7 +32,7 @@ class BudgetExceeded(RuntimeError):
 
 
 class OpenAICompatibleClient:
-    def __init__(self, api_key: str, model: str, base_url: str | None = None, timeout: float = 60):
+    def __init__(self, api_key: str, model: str, base_url: str | None = None, timeout: float = 90):
         from openai import OpenAI  # imported lazily so offline mode needs no network setup
 
         self._client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
@@ -52,7 +52,11 @@ class OpenAICompatibleClient:
 
 
 class OfflineLLM:
-    """Returns fixed JSON per agent. Used only for the clearly labeled offline demo and for tests."""
+    """Returns fixed JSON per agent for one fixed request (a to-do REST API).
+
+    The first code version has two real bugs, so the offline demo shows a failing test run,
+    one fix round and a passing run. Used only for the clearly labeled offline demo and for tests.
+    """
 
     name = "offline-demo"
 
@@ -61,21 +65,12 @@ class OfflineLLM:
 
     def chat(self, agent: str, system: str, user: str) -> LLMResponse:
         d = self.data
-        if agent == "planner":
-            out = d["planner"]
-        elif agent == "evidence":
-            source_id = json.loads(user)["source"]["id"]
-            out = {"evidence": d["evidence"].get(source_id, []), "claims": d["claims"] if source_id == "S4" else []}
-        elif agent == "verification":
-            out = {"results": [
-                {"claim_id": "C1", "status": "supported", "rationale": "Two independent sources (S1, S2) report the same direction; S6 supports grounding."},
-                {"claim_id": "C2", "status": "conflicting", "rationale": "S2 supports it, S4 reports that self-correction often fails without outside feedback."},
-                {"claim_id": "C3", "status": "insufficient_evidence", "rationale": "Only S5 mentions cost, and it calls cost an open challenge.", "needs_more_search": True},
-            ]}
-        elif agent == "synthesis":
-            out = d["synthesis"]
+        if agent == "developer":
+            out = d["developer_fix"] if "FAILED TESTS" in user else d["developer"]
+        elif agent in d:
+            out = d[agent]
         else:
-            out = {}
+            raise ValueError(f"Offline demo has no answer for agent '{agent}'")
         text = json.dumps(out)
         return LLMResponse(text, (len(system) + len(user)) // 4, len(text) // 4)
 
@@ -86,12 +81,16 @@ class BudgetedLLM:
         self.name = inner.name
         self.budget = budget_tokens
         self.used = 0
+        self.used_in = 0
+        self.used_out = 0
 
     def chat(self, agent: str, system: str, user: str) -> LLMResponse:
         if self.used >= self.budget:
             raise BudgetExceeded(f"Token budget of {self.budget} used up")
         resp = self.inner.chat(agent, system, user)
-        self.used += resp.prompt_tokens + resp.completion_tokens
+        self.used_in += resp.prompt_tokens
+        self.used_out += resp.completion_tokens
+        self.used = self.used_in + self.used_out
         return resp
 
 
@@ -100,4 +99,5 @@ def make_llm(settings) -> LLMClient:
         return OfflineLLM()
     if not settings.llm_api_key:
         raise RuntimeError("AGENTFORGE_MODE=live needs LLM_API_KEY in backend/.env")
-    return OpenAICompatibleClient(settings.llm_api_key, settings.llm_model, settings.llm_base_url, settings.llm_timeout_seconds)
+    return OpenAICompatibleClient(settings.llm_api_key, settings.llm_model, settings.llm_base_url,
+                                  settings.llm_timeout_seconds)

@@ -1,29 +1,30 @@
-# Research events (schema v1.0)
+# Project events (schema v1.0)
 
-`backend/schemas/events.py`. Sent over SSE as `event: <type>` + `data: <ResearchEvent JSON>`.
+`backend/schemas/events.py`. Sent over SSE as `event: <type>` + `data: <ProjectEvent JSON>`.
 
 ```json
-{"schema_version": "1.0", "id": "ev_ab12cd34ef", "session_id": "rs_1a2b3c4d",
- "type": "verification_completed", "agent": "verification", "timestamp": "2026-12-09T10:21:04Z",
- "status": "done", "entity_ids": ["C2"],
- "payload": {"claim_status": "conflicting", "rationale": "...", "round": 1}}
+{"schema_version": "1.0", "id": "ev_ab12cd34ef", "session_id": "pj_1a2b3c4d",
+ "type": "test_run_completed", "agent": "qa", "timestamp": "2026-12-09T10:21:04Z",
+ "status": "warning", "entity_ids": ["R1"],
+ "payload": {"round": 0, "passed": 4, "failed": 2, "errors": 0, "ok": false, "results": [...]}}
 ```
 
 | type | agent | entity_ids | payload |
 |---|---|---|---|
-| research_started | orchestrator | | question, run_label |
+| project_started | orchestrator | | description, mode, run_label |
 | agent_started / agent_finished | any | execution id | task |
-| plan_created | planner | subquestion ids | objective |
-| subquestion_created | planner | SQ id | text |
-| source_discovered | discovery | S id, SQ id | title, url |
-| evidence_extracted | evidence | E id, S id | text, kind |
-| claim_created | evidence | C id, evidence ids | text |
-| verification_completed | verification | C id | claim_status, rationale, round |
-| contradiction_detected | verification | C id | |
-| research_gap_detected | verification / orchestrator | C ids | note? |
-| additional_search_started | orchestrator | C id, SQ id | round |
-| report_generated | synthesis | cited S ids | invalid_citations |
-| research_completed / research_failed / research_cancelled | orchestrator | | error? |
+| requirements_created | analyst | story ids | summary |
+| story_created | analyst | story id | story, criteria |
+| design_created | architect | file paths | components, interfaces |
+| file_planned | architect | path, story ids | purpose |
+| code_generated | developer | file paths | version, notes |
+| tests_written | qa | test file paths | tests |
+| test_run_completed | qa / orchestrator | run id | round, passed, failed, errors, ok, results / note |
+| fix_round_started | orchestrator | last run id | round, failing |
+| traceability_updated | qa | story ids | stories (id → status) |
+| review_completed | reviewer | | verdict, comments, security_notes |
+| package_ready | orchestrator | code file paths | |
+| project_completed / project_failed / project_cancelled | orchestrator | | tests_ok, verdict / error |
 
 Rules: events are published only when a real step finishes (no timers). The UI rebuilds the graph from
-`/graph` after events; it never invents nodes.
+`/graph` after events; it never invents nodes. Test statuses come only from real pytest runs.

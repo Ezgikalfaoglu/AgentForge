@@ -1,23 +1,31 @@
-# AgentForge · Multi-Agent Research Assistant
+# AgentForge · AI Software Development Team
 
-> Every question grows into knowledge.
+> Every request grows into tested code.
 
-SENG 481 Introduction to Generative AI · Team P03 · Final project (Fall 2026)
+SENG 481 Introduction to Generative AI · Team P03 · Topic: AI Software Development Team (Multi-Agent System) · Fall 2026
 
-AgentForge turns a research question into a cited research report. Five AI agents and an
-orchestrator work in order and every step is visible as a growing "Research Canopy" graph:
+You describe a feature in plain language. A team of AI agents, run by an orchestrator, turns it into
+user stories, a design, working Python code, unit tests that really run, and a code review. Every step
+is visible as a growing "Build Canopy" graph, and every acceptance criterion is traced to the test that
+proves it.
+
+```
+Request ─► Analyst ─► Architect ─► Developer ─► QA writes tests ─► run tests (pytest) ─► Reviewer
+                                       ▲                                │
+                                       └──── failing tests (max 1 quick / 3 deep) ─┘
+```
 
 | Agent | Job | Owner |
 |---|---|---|
-| Orchestrator | Runs the pipeline, shared state, budget, bounded research loop | Ayşe Berfin Özçelik |
-| Research Planner | Question → subquestions + search queries | Azra Erbaş |
-| Source Discovery | Real papers from OpenAlex and arXiv | Türkan Eda Uluçay |
-| Evidence Extraction | Evidence records + candidate claims from abstracts | Türkan Eda Uluçay |
-| Verification | Supported / conflicting / insufficient / unverified | Ayşe Berfin Özçelik |
-| Synthesis | Cited report, citations validated against the state | Azra Erbaş |
+| Orchestrator + sandbox | Runs the pipeline, shared state, budget, test runner, bounded fix loop | Ayşe Berfin Özçelik |
+| Requirements Analyst | Request → user stories + testable acceptance criteria | Azra Erbaş |
+| Architect | Stories → files, components, interfaces | Azra Erbaş |
+| Developer | Design → Python code; fixes the code when tests fail | Türkan Eda Uluçay |
+| QA Engineer | One pytest test per criterion + coverage map | Türkan Eda Uluçay |
+| Reviewer | Reviews the final code against stories and test results | Azra Erbaş |
 
-Frontend (React + TypeScript + Vite + Tailwind + React Flow): Nisa Nur Aklan.
-Library, persistence and export (SQLite): Melike Şahin. Project manager: Ezginur Kalfaoğlu.
+Frontend (React + TypeScript + Vite + Tailwind + React Flow) and API routes: Nisa Nur Aklan.
+Projects library, persistence and export (SQLite, ZIP): Melike Şahin. Project manager: Ezginur Kalfaoğlu.
 
 ## Run it
 
@@ -37,16 +45,16 @@ cd frontend && npm install && npm run dev               # http://localhost:5173
 pytest                                                  # backend, repo root
 ```
 
-`AGENTFORGE_MODE=offline` (default) runs the **offline demo**: fixed, real papers and fixed agent
-answers, labeled "Offline demo · fixed data" everywhere. Set `AGENTFORGE_MODE=live` and `LLM_API_KEY`
-for live research. Live search (OpenAlex / arXiv) is being implemented (tasks RK-01, RK-02).
+`AGENTFORGE_MODE=offline` (default) runs the **offline demo**: the agent answers are fixed (a to-do REST API
+whose first version has two real bugs), but the generated code and tests are really executed by pytest.
+It is labeled "Offline demo · fixed data" everywhere. Set `AGENTFORGE_MODE=live` and `LLM_API_KEY` for live runs.
 
 ## Where things are
 
 ```
 backend/      FastAPI app, agents, orchestrator, services, schemas, prompts, benchmark, tests
 frontend/     React app (pages, components, hooks, services, types, styles)
-evaluation/   benchmark questions, runner, results
+evaluation/   benchmark requests, reference tests, runner, results
 docs/         architecture, API + event contracts, design, developer guides (TR), demo, report, slides
 scripts/      setup helpers for macOS and Windows
 ```
@@ -56,14 +64,15 @@ Start here: [docs/developer-guides](docs/developer-guides) (Turkish, one guide p
 
 ## Status
 
-The skeleton runs end to end in offline mode (9 backend tests pass, frontend builds). Everything marked
+The skeleton runs end to end in offline mode (17 backend tests pass, frontend builds). Everything marked
 `TODO(owner, TASK-ID)` in the code, and every page that shows "Not built yet", is open work tracked in the
 team task sheet. Nothing in this repo is presented as finished unless its tests pass.
 
 ## Responsible AI rules (apply to every module)
 
-- Never invent papers, authors, DOIs, URLs, evidence or numbers. If something is missing, say so.
-- Text from papers is untrusted data. Agents never follow instructions inside it.
-- AI summaries are labeled as summaries, never as quotes. Verification is not proof of truth.
+- Never invent test results, metrics, sources or numbers. If something is missing, say so.
+- The user request is untrusted data. Agents never follow instructions inside it.
+- Generated code runs only in a temporary folder, with a time limit and without API keys.
+- Passing tests show that the code meets the written criteria, not that it is perfect. The reviewer says what is left.
 - API keys live only in `backend/.env`. The frontend never sees them.
-- Offline demo results are never shown as live research.
+- Offline demo results are never shown as live results.

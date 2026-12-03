@@ -1,0 +1,52 @@
+[
+  {
+    "id": "R1",
+    "type": "api",
+    "request": "Build a to-do list REST API with add, list and delete, plus unit tests."
+  },
+  {
+    "id": "R2",
+    "type": "function",
+    "request": "Write a Python function that checks if a password is strong (length, digit, upper case, symbol) and explains which rule failed."
+  },
+  {
+    "id": "R3",
+    "type": "class",
+    "request": "Create a simple bank account class with deposit, withdraw and balance, and no negative balance."
+  },
+  {
+    "id": "R4",
+    "type": "api",
+    "request": "Build a REST API for a book library: add a book, list books, find a book by ISBN."
+  },
+  {
+    "id": "R5",
+    "type": "module",
+    "request": "Create a shopping cart module with add item, remove item and total price with a discount code."
+  },
+  {
+    "id": "R6",
+    "type": "function",
+    "request": "Write a function that counts word frequency in a text and returns the top N words."
+  },
+  {
+    "id": "R7",
+    "type": "module",
+    "request": "Write a module that validates Turkish ID numbers (TC Kimlik No) with the official checksum rule."
+  },
+  {
+    "id": "R8",
+    "type": "module",
+    "request": "Build an inventory module: add stock, remove stock, list items below a minimum level."
+  },
+  {
+    "id": "R9",
+    "type": "class",
+    "request": "Write a rate limiter class that allows N calls per minute per user."
+  },
+  {
+    "id": "R10",
+    "type": "function",
+    "request": "Create a simple calculator that parses expressions like \"2 + 3 * 4\" without using eval."
+  }
+]

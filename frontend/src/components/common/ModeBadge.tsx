@@ -7,6 +7,6 @@ export function ModeBadge() {
   useEffect(() => { api.health().then((h) => setMode(h.mode)).catch(() => setMode('down')) }, [])
   if (!mode) return null
   const look = { live: 'bg-mint-tint text-mint-text', offline: 'bg-lemon-tint text-lemon-text', down: 'bg-pink-tint text-pink-text' }[mode]
-  const text = { live: 'Live research', offline: 'Offline demo · fixed data', down: 'Backend not reachable' }[mode]
+  const text = { live: 'Live run', offline: 'Offline demo · fixed data', down: 'Backend not reachable' }[mode]
   return <span className={`tag ${look}`}>● {text}</span>
 }
