@@ -1,6 +1,7 @@
 # Presentation (13 slides, max 15) · owners
 
-The editable deck is in Google Slides (link in the team task sheet, tab "Presentation & Demo").
+The editable deck is in Google Slides: https://docs.google.com/presentation/d/17o4VvIwi_76s3mX4bgtTSYSbuwe1BSCy2EJTf1cuCWM/edit
+Slide owners are also listed in the task sheet, tab "Presentation & Demo".
 Each person prepares and presents their own slides. Content must come from the real implementation;
 charts on slide 10 only after real benchmark runs.
 
