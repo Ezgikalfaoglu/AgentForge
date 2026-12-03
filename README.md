@@ -1,6 +1,6 @@
 # AgentForge · AI Software Development Team
 
-> Every request grows into tested code.
+> From one request to tested, traceable code.
 
 SENG 481 Introduction to Generative AI · Team P03 · Topic: AI Software Development Team (Multi-Agent System) · Fall 2026
 
