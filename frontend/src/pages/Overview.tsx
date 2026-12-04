@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { api, ApiError } from '../services/api'
 import { requestExamples } from '../data/requestExamples'
 import type { BuildMode } from '../types/project'
+import { Tag } from '../components/common/Tag'
 
 const TEAM = ['Analyst', 'Architect', 'Developer', 'QA', 'Reviewer']
 
@@ -45,7 +46,7 @@ export default function Overview() {
       </div>
       <div className="grid grid-cols-4 gap-3">{requestExamples.map((x) => (
         <button key={x.request} onClick={() => setDescription(x.request)} className="card p-4 text-left text-[15px] font-bold">
-          <span className="tag mb-2 bg-indigo-tint text-indigo-text">{x.category}</span><br />{x.request}</button>))}</div>
+          <Tag className="mb-2">{x.category}</Tag><br />{x.request}</button>))}</div>
     </section>
   )
 }
