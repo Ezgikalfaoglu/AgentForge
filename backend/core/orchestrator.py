@@ -43,7 +43,7 @@ from ..schemas.events import ProjectEvent
 from ..schemas.models import AgentExecution, utcnow
 from .events import bus
 from .fix_loop import failing_tests, next_stop
-from .llm import MAX_RETRY_WAIT_SECONDS, BudgetedLLM, BudgetExceeded
+from .llm import MAX_CALL_WAIT_SECONDS, BudgetedLLM, BudgetExceeded
 from .sandbox import run_tests
 from .state import ProjectState
 from .traceability import build_traceability
@@ -55,7 +55,7 @@ class StepTimeout(RuntimeError):
 
 class Orchestrator:
     output_attempts = 2          # BaseAgent: first answer + one retry on invalid output
-    retry_wait_seconds = MAX_RETRY_WAIT_SECONDS  # most time one model call waits between network retries
+    retry_wait_seconds = MAX_CALL_WAIT_SECONDS  # most time one model call waits (network retries + rate limit)
     step_grace_seconds = 5.0     # added to every step limit for our own (non-model) work
 
     def __init__(self, state: ProjectState, llm: BudgetedLLM, settings: Settings,

@@ -186,5 +186,5 @@ async def test_network_failure_ends_with_a_message_the_user_can_read(state, sett
 
 def test_default_agent_step_limit_covers_two_calls_and_their_retry_waits(state, settings):
     orch = Orchestrator(state, BudgetedLLM(OfflineLLM(), 1000), settings)
-    assert orch.agent_timeout() == 2 * (settings.llm_timeout_seconds + 30) + 5
+    assert orch.agent_timeout() == 2 * (settings.llm_timeout_seconds + 30 + 90) + 5
     assert orch.test_timeout() == settings.test_timeout_seconds + 5

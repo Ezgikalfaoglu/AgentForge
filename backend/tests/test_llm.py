@@ -23,15 +23,19 @@ def answer(text='{"ok": true}', finish="stop", tokens=(11, 7)):
 
 def status_error(code, message="nope", body=None, headers=None):
     cls = {400: openai.BadRequestError, 401: openai.AuthenticationError, 404: openai.NotFoundError,
-           422: openai.UnprocessableEntityError, 429: openai.RateLimitError}.get(code, openai.InternalServerError)
+           413: openai.APIStatusError, 422: openai.UnprocessableEntityError,
+           429: openai.RateLimitError}.get(code, openai.InternalServerError)
     body = body if body is not None else {"message": message, "type": "invalid_request_error"}
     return cls(message, response=httpx.Response(code, request=REQ, headers=headers or {}), body=body)
 
 
-GROQ_JSON_ERROR = dict(code=400, message="Failed to generate JSON. Please adjust your prompt.",
-                       body={"message": "Failed to generate JSON. Please adjust your prompt.",
+# The real body Groq returned in a live run on 6 Dec 2026 (failed_generation was empty).
+GROQ_JSON_ERROR = dict(code=400, message="Failed to validate JSON. Please adjust your prompt. See "
+                                         "'failed_generation' for more details.",
+                       body={"message": "Failed to validate JSON. Please adjust your prompt. See "
+                                        "'failed_generation' for more details.",
                              "type": "invalid_request_error", "code": "json_validate_failed",
-                             "failed_generation": '{"summary": "broken'})
+                             "failed_generation": ""})
 
 
 class FakeAPI:
@@ -73,17 +77,67 @@ def test_connection_error_three_times_ends_with_a_clear_message():
     assert not isinstance(err.value, LLMInvalidOutput)
 
 
-def test_rate_limit_waits_as_long_as_the_server_asks_but_never_more_than_the_cap():
-    c, api, sleeps = client(status_error(429, headers={"retry-after": "7"}),
-                            status_error(429, headers={"retry-after": "120"}), answer())
+# A real Groq free-tier answer (organization id shortened): the wait is in the message, not always in a header.
+GROQ_RATE_LIMIT = ("Rate limit reached for model `openai/gpt-oss-20b` in organization `org_x` service tier "
+                   "`on_demand` on tokens per minute (TPM): Limit 8000, Used 7425, Requested 1154. "
+                   "Please try again in 4.342499999s. Need more tokens? Upgrade to Dev Tier today")
+
+
+def rate_limit(retry_after=None, message="slow down"):
+    headers = {"retry-after": str(retry_after)} if retry_after is not None else {}
+    return status_error(429, message, {"message": message, "type": "tokens", "code": "rate_limit_exceeded"}, headers)
+
+
+def test_rate_limit_waits_as_long_as_the_server_asks_and_then_goes_through():
+    c, api, sleeps = client(rate_limit(7), rate_limit(5), rate_limit(6), rate_limit(4), answer())
     assert c.chat("qa", "sys", "user").text == '{"ok": true}'
-    assert sleeps == [7.0, 23.0]  # 30 s in total at most
+    assert sleeps == [7.5, 5.5, 6.5, 4.5]  # more than two retries: a rate limit is a pause, not a failure
+    assert len(api.calls) == 5
 
 
-def test_rate_limit_that_does_not_clear_is_explained():
-    c, api, _ = client(*[status_error(429)] * 3)
-    with pytest.raises(LLMError, match=r"rate limit was reached \(HTTP 429\).*Tried 3 times"):
+def test_rate_limit_wait_is_read_from_the_message_when_there_is_no_header():
+    c, _, sleeps = client(rate_limit(message=GROQ_RATE_LIMIT), answer())
+    c.chat("developer", "sys", "user")
+    assert sleeps == [pytest.approx(4.8425)]
+
+
+@pytest.mark.parametrize("text, seconds", [("Please try again in 4.3s.", 4.3), ("try again in 750ms", 0.75),
+                                           ("Please try again in 1m12.5s", 72.5), ("no hint here", None)])
+def test_wait_hint_in_the_message(text, seconds):
+    c, _, sleeps = client(rate_limit(message=text), answer())
+    c.chat("qa", "sys", "user")
+    assert sleeps == [pytest.approx(seconds + 0.5)] if seconds else sleeps == [2.0]
+
+
+def test_rate_limit_that_does_not_clear_in_time_is_explained():
+    c, api, sleeps = client(*[rate_limit(20)] * 10)
+    with pytest.raises(LLMError) as err:
         c.chat("qa", "sys", "user")
+    msg = str(err.value)
+    assert "rate limit was reached (HTTP 429)" in msg and "Waited 82 seconds" in msg
+    assert sleeps == [20.5] * 4 and len(api.calls) == 5  # 4 waits fit into 90 s, the fifth would not
+    assert "org_" not in msg  # the provider's account details stay out of the message
+
+
+def test_rate_limit_that_asks_for_too_long_gives_up_at_once():
+    c, api, sleeps = client(rate_limit(600))
+    with pytest.raises(LLMError, match="asked to wait 600 more seconds"):
+        c.chat("qa", "sys", "user")
+    assert sleeps == [] and len(api.calls) == 1
+
+
+def test_request_too_large_is_not_retried():
+    c, api, sleeps = client(status_error(413, "Request too large for model: Limit 8000, Requested 9500"))
+    with pytest.raises(LLMError, match=r"larger than the model API accepts.*Requested 9500"):
+        c.chat("developer", "sys", "user")
+    assert len(api.calls) == 1 and sleeps == []
+
+
+def test_rate_limit_and_network_errors_are_counted_separately():
+    c, api, sleeps = client(rate_limit(3), openai.APIConnectionError(request=REQ), rate_limit(3),
+                            openai.APIConnectionError(request=REQ), answer())
+    assert c.chat("qa", "sys", "user").text == '{"ok": true}'
+    assert sleeps == [3.5, 1.0, 3.5, 2.0]
 
 
 def test_server_error_is_retried():
@@ -192,11 +246,39 @@ def test_extract_json(raw, clean):
     assert extract_json(raw) == clean
 
 
+# ---- output length ----------------------------------------------------------------------------------
+def test_output_limit_and_reasoning_effort_are_sent_only_when_set():
+    c, api, _ = client(answer())
+    c.chat("developer", "sys", "user")
+    assert "max_tokens" not in api.calls[0] and "reasoning_effort" not in api.calls[0]
+
+    api2 = FakeAPI(answer(), answer())
+    c2 = OpenAICompatibleClient(KEY, "test-model", client=api2, max_output_tokens=6000, reasoning_effort="low")
+    c2.chat("developer", "sys", "user")
+    assert api2.calls[0]["max_tokens"] == 6000 and api2.calls[0]["reasoning_effort"] == "low"
+
+
+def test_cut_off_answer_names_the_limit():
+    api = FakeAPI(answer('{"files": [', finish="length"))
+    c = OpenAICompatibleClient(KEY, "test-model", client=api, max_output_tokens=6000)
+    with pytest.raises(LLMInvalidOutput, match=r"cut off at the output limit of 6000 tokens \(LLM_MAX_OUTPUT_TOKENS\)"):
+        c.chat("developer", "sys", "user")
+
+
+def test_real_groq_json_error_body_is_an_invalid_answer():
+    c, _, _ = client(status_error(**GROQ_JSON_ERROR))
+    with pytest.raises(LLMInvalidOutput, match="json_validate_failed"):
+        c.chat("architect", "sys", "user")
+
+
 # ---- settings -------------------------------------------------------------------------------------
 def test_model_and_address_come_from_settings():
     c = make_llm(Settings(mode="live", llm_api_key=KEY, llm_model="llama-test", llm_base_url="https://api.example/v1",
                           llm_timeout_seconds=12))
     assert (c.model, c.base_url, c.timeout) == ("llama-test", "https://api.example/v1", 12)
+    assert (c.max_output_tokens, c.reasoning_effort) == (6000, None)  # defaults: a limit, no effort setting
+    tuned = make_llm(Settings(mode="live", llm_api_key=KEY, llm_max_output_tokens=3000, llm_reasoning_effort="low"))
+    assert (tuned.max_output_tokens, tuned.reasoning_effort) == (3000, "low")
     assert c.name == "openai-compatible:llama-test" and KEY not in c.name
     assert c._client.max_retries == 0  # the SDK does not retry behind our back
 
