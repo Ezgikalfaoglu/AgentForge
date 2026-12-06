@@ -17,6 +17,7 @@ EventType = Literal[
     "code_generated", "tests_written", "test_run_completed", "fix_round_started",
     "review_completed", "traceability_updated", "package_ready",
     "project_completed", "project_failed", "project_cancelled",
+    "budget_warning",
 ]
 
 

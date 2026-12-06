@@ -99,7 +99,7 @@ async def test_step_that_runs_over_its_time_limit_fails_the_project(state, setti
 async def test_budget_used_up_stops_the_project_with_a_clear_message(state, settings):
     st = await orchestrator(state, settings, OfflineLLM(), budget=50).run()
 
-    assert st.session.status == "failed" and "Token budget of 50" in st.session.error
+    assert st.session.status == "failed" and "token budget for this project is used up" in st.session.error
     assert st.events[-1].type == "project_failed" and st.events[-1].payload["reason"] == "budget"
     assert st.session.tokens_used >= 50
 
@@ -186,5 +186,5 @@ async def test_network_failure_ends_with_a_message_the_user_can_read(state, sett
 
 def test_default_agent_step_limit_covers_two_calls_and_their_retry_waits(state, settings):
     orch = Orchestrator(state, BudgetedLLM(OfflineLLM(), 1000), settings)
-    assert orch.agent_timeout() == 2 * (settings.llm_timeout_seconds + 30) + 5
+    assert orch.agent_timeout() == 2 * (settings.llm_timeout_seconds + 30 + 90) + 5
     assert orch.test_timeout() == settings.test_timeout_seconds + 5
