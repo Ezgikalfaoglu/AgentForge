@@ -54,6 +54,9 @@ class StepTimeout(RuntimeError):
 
 
 class Orchestrator:
+    system = "multi_agent"       # benchmark label; the single-agent baseline overrides it
+    tests_run_by = "qa"          # agent name recorded on test-run steps
+    fixes_written_by = "developer"
     output_attempts = 2          # BaseAgent: first answer + one retry on invalid output
     retry_wait_seconds = MAX_CALL_WAIT_SECONDS  # most time one model call waits (network retries + rate limit)
     step_grace_seconds = 5.0     # added to every step limit for our own (non-model) work
@@ -63,6 +66,9 @@ class Orchestrator:
         self.state, self.llm, self.settings = state, llm, settings
         self._save_fn = save or (lambda s: None)
         self._budget_warned = False
+        self._make_agents(llm)
+
+    def _make_agents(self, llm: BudgetedLLM) -> None:
         self.analyst = AnalystAgent(llm)
         self.architect = ArchitectAgent(llm)
         self.developer = DeveloperAgent(llm)
@@ -112,8 +118,13 @@ class Orchestrator:
             x.tokens_in = self.llm.used_in - before_in
             x.tokens_out = self.llm.used_out - before_out
             x.attempts = getattr(owner, "last_attempts", 1) or 1
+            notes = []
             if x.attempts > 1:
-                x.note = "Output was invalid on the first attempt and was retried once."
+                notes.append("Output was invalid on the first attempt and was retried once.")
+            repairs = getattr(owner, "last_repairs", 0) or 0
+            if repairs and x.status == "done":
+                notes.append(f"{repairs} stray item(s) between the objects of a list were removed from the answer.")
+            x.note = " ".join(notes) or None
             self.emit("agent_finished", agent, "done" if x.status == "done" else "error", [x.id], task=task)
             self._warn_if_budget_is_low(x)
 
@@ -131,19 +142,14 @@ class Orchestrator:
         st = self.state
         st.session.status = "running"
         self.emit("project_started", "orchestrator", "running", description=st.session.request.description,
-                  mode=st.session.request.mode, run_label=st.session.run_label)
+                  mode=st.session.request.mode, run_label=st.session.run_label, system=self.system)
         try:
             self.save(st)
-            await self._requirements()
-            await self._design()
-            await self._code()
-            await self._tests()
-            await self._test_and_fix()
-            await self._review()
+            await self._pipeline()
             st.session.status = "completed"
             self.emit("package_ready", "orchestrator", "done", [f.path for f in st.code.files])
-            self.emit("project_completed", "orchestrator", "done",
-                      tests_ok=bool(st.last_run and st.last_run.ok), verdict=st.review.verdict)
+            self.emit("project_completed", "orchestrator", "done", tests_ok=bool(st.last_run and st.last_run.ok),
+                      verdict=st.review.verdict if st.review else None)
         except BudgetExceeded as exc:
             st.session.stop_reason = "Token budget used up."
             self._fail(str(exc), reason="budget", used=exc.used, budget=exc.budget)
@@ -158,6 +164,14 @@ class Orchestrator:
                 if st.session.status != "failed":
                     self._fail(f"Could not save the project: {type(exc).__name__}: {exc}", reason="save")
         return st
+
+    async def _pipeline(self) -> None:
+        await self._requirements()
+        await self._design()
+        await self._code()
+        await self._tests()
+        await self._test_and_fix()
+        await self._review()
 
     def _fail(self, message: str, reason: str, **details) -> None:
         st = self.state
@@ -207,14 +221,15 @@ class Orchestrator:
     async def _run_tests(self) -> None:
         st = self.state
         run_id = f"R{len(st.test_runs) + 1}"
-        run = await self.step("qa", f"Run tests (round {st.fix_rounds})", None, run_tests, st.all_files(), run_id,
+        run = await self.step(self.tests_run_by, f"Run tests (round {st.fix_rounds})", None, run_tests,
+                              st.all_files(), run_id,
                               st.fix_rounds, self.settings.test_timeout_seconds, timeout=self.test_timeout())
         st.test_runs.append(run)
         st.traceability = build_traceability(st)
-        self.emit("test_run_completed", "qa", "done" if run.ok else "warning", [run.id], round=run.round,
+        self.emit("test_run_completed", self.tests_run_by, "done" if run.ok else "warning", [run.id], round=run.round,
                   passed=run.passed, failed=run.failed, errors=run.errors, ok=run.ok,
                   results=[r.model_dump() for r in run.results])
-        self.emit("traceability_updated", "qa", "done", [t.story_id for t in st.traceability],
+        self.emit("traceability_updated", self.tests_run_by, "done", [t.story_id for t in st.traceability],
                   stories={t.story_id: t.status for t in st.traceability})
         self.save(st)
 
@@ -234,14 +249,19 @@ class Orchestrator:
             st.fix_rounds += 1
             self.emit("fix_round_started", "orchestrator", "running", [st.last_run.id], round=st.fix_rounds,
                       failing=[r.name for r in st.last_run.results if r.outcome in ("failed", "error")])
-            code = await self.step("developer", f"Fix round {st.fix_rounds}", self.developer, self.developer.run,
-                                   st.requirements, st.design, st.code, st.last_run)
+            code = await self._fix_code()
             st.code = code
             st.code_history.append(code)
-            self.emit("code_generated", "developer", "done", [f.path for f in code.files],
+            self.emit("code_generated", self.fixes_written_by, "done", [f.path for f in code.files],
                       version=len(st.code_history), notes=code.notes)
             self.save(st)
             await self._run_tests()
+
+    async def _fix_code(self):
+        """One fix round: the failing tests go to the Developer, who returns all code files again."""
+        st = self.state
+        return await self.step("developer", f"Fix round {st.fix_rounds}", self.developer, self.developer.run,
+                               st.requirements, st.design, st.code, st.last_run)
 
     async def _review(self) -> None:
         st = self.state

@@ -382,6 +382,61 @@ def test_json_inside_markdown_fences_is_accepted_without_a_retry():
     assert agent.call({"request": "x"}).title == "t" and agent.last_attempts == 1
 
 
+# ---- BaseAgent: stray items in lists of objects (seen live in JSON mode) ----------------------------------
+def test_stray_strings_between_objects_are_dropped_and_counted():
+    raw = json.dumps({"title": "t", "stories": [{"id": "US-1", "points": 1}, "", {"id": "US-2", "points": 2},
+                                                "notes", ":", None]})
+    agent = PlanAgent(ScriptLLM(raw))
+    plan = agent.call({"request": "x"})
+    assert [s.id for s in plan.stories] == ["US-1", "US-2"]
+    assert agent.last_attempts == 1 and agent.last_repairs == 4
+
+
+@pytest.mark.parametrize("value, cleaned, removed", [
+    ({"files": [{"p": 1}, "", {"p": 2}]}, {"files": [{"p": 1}, {"p": 2}]}, 1),
+    ({"a": {"b": [{"x": [{"y": 1}, "z"]}, None]}}, {"a": {"b": [{"x": [{"y": 1}]}]}}, 2),
+    ({"components": ["api", "", "store"]}, {"components": ["api", "", "store"]}, 0),   # a list of strings stays
+    ({"files": ["a.py", "b.py"]}, {"files": ["a.py", "b.py"]}, 0),                    # wrong, but not ours to fix
+    ({"files": [{"p": 1}, 7, ["x"]]}, {"files": [{"p": 1}, 7, ["x"]]}, 0),            # only strings and nulls go
+    ({"files": [{"p": 1}, "x" * 21]}, {"files": [{"p": 1}, "x" * 21]}, 0),            # too long to be a stray token
+    ({"files": [{"p": 1}, "a\nb"]}, {"files": [{"p": 1}, "a\nb"]}, 0),                # more than one line: content
+    ({"files": [{"p": 1}, "  ", "x" * 20]}, {"files": [{"p": 1}]}, 2),
+    ({"files": []}, {"files": []}, 0),
+    ("text", "text", 0),
+])
+def test_drop_stray_items(value, cleaned, removed):
+    from backend.agents.base import drop_stray_items
+
+    assert drop_stray_items(value) == (cleaned, removed)
+
+
+def test_content_in_the_wrong_place_is_never_dropped_silently():
+    """A file given as bare strings (path, then content) must fail validation, not vanish."""
+    code = "def f():\n    return 1\n"
+    raw = json.dumps({"title": "t", "stories": [{"id": "US-1", "points": 1}, {"id": "US-2", "points": 2},
+                                                "app.py", code]})
+    agent = PlanAgent(ScriptLLM(raw, raw))
+    with pytest.raises(AgentOutputError, match="stories.2"):
+        agent.call({"request": "x"})
+
+
+def test_repair_does_not_rescue_an_answer_that_is_really_wrong():
+    only_strings = json.dumps({"title": "t", "stories": ["US-1", "US-2"]})
+    agent = PlanAgent(ScriptLLM(only_strings, only_strings))
+    with pytest.raises(AgentOutputError, match="stories.0"):
+        agent.call({"request": "x"})
+    assert agent.last_repairs == 0
+
+
+def test_repairs_are_reset_between_calls():
+    stray = json.dumps({"title": "t", "stories": [{"id": "US-1", "points": 1}, "", {"id": "US-2", "points": 2}]})
+    agent = PlanAgent(ScriptLLM(stray, GOOD))
+    agent.call({"request": "x"})
+    assert agent.last_repairs == 1
+    agent.call({"request": "x"})
+    assert agent.last_repairs == 0
+
+
 def test_final_error_names_the_real_problem():
     bad = json.dumps({"title": "t", "stories": [{"id": "US-1", "points": 1}]})
     with pytest.raises(AgentOutputError, match="A plan needs at least 2 stories"):
