@@ -19,7 +19,7 @@
 | file_planned | architect | path, story ids | purpose |
 | code_generated | developer | file paths | version, notes |
 | tests_written | qa | test file paths | tests |
-| test_run_completed | qa / orchestrator | run id | round, passed, failed, errors, ok, results / note |
+| test_run_completed | qa / orchestrator | run id | qa: round, passed, failed, errors, ok, results. orchestrator (fix loop stopped while tests fail): note, stop_code (`round_limit`, `no_progress`), round, fix_rounds, failing, ok=false |
 | fix_round_started | orchestrator | last run id | round, failing |
 | traceability_updated | qa | story ids | stories (id → status) |
 | review_completed | reviewer | | verdict, comments, security_notes |

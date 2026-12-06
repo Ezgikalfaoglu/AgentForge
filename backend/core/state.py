@@ -24,6 +24,11 @@ class StateVersionError(ValueError):
     """The saved project was written by a newer version of AgentForge."""
 
 
+def in_tests_folder(path: str) -> bool:
+    """True for tests/..., ./tests/..., tests\\... and Tests/... (macOS and Windows ignore case)."""
+    return path.replace("\\", "/").lstrip("./").lower().startswith("tests/")
+
+
 class ProjectState(BaseModel):
     state_version: int = Field(default=STATE_VERSION, description="Shape of the saved JSON. Bump on breaking changes.")
     session: ProjectSession
@@ -44,13 +49,17 @@ class ProjectState(BaseModel):
         return self.test_runs[-1] if self.test_runs else None
 
     def all_files(self) -> dict[str, str]:
-        """Code + tests, as the sandbox writes them to disk. Tests can never overwrite code."""
+        """Code + tests, as the sandbox writes them to disk.
+
+        Two rules keep the test evidence honest, whatever the agents return:
+        - code never lives in tests/, so the Developer can never add, replace or remove a test;
+        - tests only live in tests/, so the QA Engineer can never overwrite application code.
+        """
         files: dict[str, str] = {}
         if self.code:
-            files.update({f.path: f.content for f in self.code.files})
+            files.update({f.path: f.content for f in self.code.files if not in_tests_folder(f.path)})
         if self.tests:
-            for f in self.tests.files:
-                files.setdefault(f.path, f.content)
+            files.update({f.path: f.content for f in self.tests.files if in_tests_folder(f.path)})
         return files
 
     # ---- save / load ------------------------------------------------------------------------

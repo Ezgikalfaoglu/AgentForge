@@ -16,6 +16,10 @@ Failure rules (CA-01):
   session.error, so the API and the UI can show it. Nothing is reported as passed after an error.
 - The state is saved after every step, so a project can be reopened at the point it reached.
 
+Fix loop rules (CA-04): see core/fix_loop.py. Quick mode allows 1 fix round, Deep mode 3; the loop
+also stops early when two fix rounds in a row end with the same failing tests. The reason is
+written to session.stop_reason and sent as an event. The Reviewer always runs afterwards.
+
 Budget rules (CA-07):
 - Each AgentExecution records the tokens its own model calls used (also retried and unusable answers).
 - When the project has used 80% of its token budget one budget_warning event is published.
@@ -23,7 +27,6 @@ Budget rules (CA-07):
   how many tokens were used, and no further model call is made.
 
 TODO(berfin, CA-03): cancellation (POST /cancel) between steps.
-TODO(berfin, CA-04): stop the fix loop early when two rounds in a row fail the same tests.
 """
 from __future__ import annotations
 
@@ -39,6 +42,7 @@ from ..config import Settings
 from ..schemas.events import ProjectEvent
 from ..schemas.models import AgentExecution, utcnow
 from .events import bus
+from .fix_loop import failing_tests, next_stop
 from .llm import MAX_RETRY_WAIT_SECONDS, BudgetedLLM, BudgetExceeded
 from .sandbox import run_tests
 from .state import ProjectState
@@ -219,10 +223,13 @@ class Orchestrator:
         limit = self.settings.max_fix_rounds(st.session.request.mode)
         await self._run_tests()
         while not st.last_run.ok:
-            if st.fix_rounds >= limit:
-                st.session.stop_reason = f"Tests still fail after {st.fix_rounds} fix round(s)."
+            stop = next_stop(st.test_runs, st.fix_rounds, limit)
+            if stop:
+                st.session.stop_reason = stop.message
                 self.emit("test_run_completed", "orchestrator", "warning", [st.last_run.id],
-                          note=st.session.stop_reason, round=st.last_run.round, ok=False)
+                          note=stop.message, stop_code=stop.code, round=st.last_run.round, ok=False,
+                          fix_rounds=st.fix_rounds, failing=sorted(failing_tests(st.last_run)))
+                self.save(st)
                 return
             st.fix_rounds += 1
             self.emit("fix_round_started", "orchestrator", "running", [st.last_run.id], round=st.fix_rounds,
