@@ -98,6 +98,7 @@ class BaseAgent:
         self.llm = llm
         self.last_attempts = 0
         self.last_repairs = 0  # stray list items removed from the answer that was accepted
+        self.last_input: dict | None = None  # the payload of the last call, for the Observatory (CA-08)
 
     def system_prompt(self, prompt_file: str | None = None) -> str:
         return (PROMPTS / (prompt_file or self.prompt_file)).read_text(encoding="utf-8") + "\n\n" + UNTRUSTED_RULE
@@ -110,6 +111,7 @@ class BaseAgent:
         user = request
         last_error = ""
         self.last_repairs = 0
+        self.last_input = payload
         for attempt in (1, 2):
             self.last_attempts = attempt
             if attempt == 2:

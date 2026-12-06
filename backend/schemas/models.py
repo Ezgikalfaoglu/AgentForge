@@ -152,6 +152,8 @@ class AgentExecution(BaseModel):
     attempts: int = 1
     note: str | None = None
     error: str | None = None
+    input: dict | None = Field(default=None, description="What the step received: shortened, secrets masked")
+    output: dict | None = Field(default=None, description="What the step returned: shortened, secrets masked")
 
 
 # ---- graph (Build Canopy) ------------------------------------------------------------------------

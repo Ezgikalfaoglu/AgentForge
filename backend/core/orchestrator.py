@@ -20,6 +20,10 @@ Fix loop rules (CA-04): see core/fix_loop.py. Quick mode allows 1 fix round, Dee
 also stops early when two fix rounds in a row end with the same failing tests. The reason is
 written to session.stop_reason and sent as an event. The Reviewer always runs afterwards.
 
+What each step received and returned (CA-08): every AgentExecution stores a shortened copy of its
+input and output with secrets masked (core/preview.py), for the Agent Observatory. A failed step
+keeps its input and has no output.
+
 Budget rules (CA-07):
 - Each AgentExecution records the tokens its own model calls used (also retried and unusable answers).
 - When the project has used 80% of its token budget one budget_warning event is published.
@@ -44,6 +48,7 @@ from ..schemas.models import AgentExecution, utcnow
 from .events import bus
 from .fix_loop import failing_tests, next_stop
 from .llm import MAX_CALL_WAIT_SECONDS, BudgetedLLM, BudgetExceeded
+from .preview import known_secrets, preview
 from .sandbox import run_tests
 from .state import ProjectState
 from .traceability import build_traceability
@@ -66,6 +71,7 @@ class Orchestrator:
         self.state, self.llm, self.settings = state, llm, settings
         self._save_fn = save or (lambda s: None)
         self._budget_warned = False
+        self._secrets = known_secrets(settings)
         self._make_agents(llm)
 
     def _make_agents(self, llm: BudgetedLLM) -> None:
@@ -94,8 +100,13 @@ class Orchestrator:
     def test_timeout(self) -> float:
         return self.settings.test_timeout_seconds + self.step_grace_seconds
 
-    async def step(self, agent: str, task: str, owner, fn, *args, timeout: float | None = None):
+    async def step(self, agent: str, task: str, owner, fn, *args, timeout: float | None = None,
+                   received: dict | None = None):
+        """Runs one step. `received` describes the input of a step that is not a model call (a test
+        run); for agent steps the input is the payload the agent sent to the model."""
         limit = self.agent_timeout() if timeout is None else timeout
+        if owner is not None:
+            owner.last_input = None
         x = AgentExecution(id=f"X{len(self.state.executions) + 1}", agent=agent, task=task)
         self.state.executions.append(x)
         self.emit("agent_started", agent, "running", [x.id], task=task)
@@ -105,6 +116,7 @@ class Orchestrator:
             # orchestrator writes to the state, so a late answer can never change a failed project.
             result = await asyncio.wait_for(asyncio.to_thread(fn, *args), timeout=limit)
             x.status = "done"
+            x.output = preview(result, self._secrets)
             return result
         except asyncio.TimeoutError:
             x.status = "failed"
@@ -115,6 +127,7 @@ class Orchestrator:
             raise
         finally:
             x.finished_at = utcnow()
+            x.input = preview(received if received is not None else getattr(owner, "last_input", None), self._secrets)
             x.tokens_in = self.llm.used_in - before_in
             x.tokens_out = self.llm.used_out - before_out
             x.attempts = getattr(owner, "last_attempts", 1) or 1
@@ -223,7 +236,9 @@ class Orchestrator:
         run_id = f"R{len(st.test_runs) + 1}"
         run = await self.step(self.tests_run_by, f"Run tests (round {st.fix_rounds})", None, run_tests,
                               st.all_files(), run_id,
-                              st.fix_rounds, self.settings.test_timeout_seconds, timeout=self.test_timeout())
+                              st.fix_rounds, self.settings.test_timeout_seconds, timeout=self.test_timeout(),
+                              received={"files": sorted(st.all_files()), "run_id": run_id, "round": st.fix_rounds,
+                                        "timeout_seconds": self.settings.test_timeout_seconds})
         st.test_runs.append(run)
         st.traceability = build_traceability(st)
         self.emit("test_run_completed", self.tests_run_by, "done" if run.ok else "warning", [run.id], round=run.round,
