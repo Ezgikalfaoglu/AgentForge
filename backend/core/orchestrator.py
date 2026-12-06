@@ -7,6 +7,14 @@ Flow:  Analyst -> Architect -> Developer -> QA writes tests -> run tests
 Every step is an AgentExecution and publishes ProjectEvent records. No fixed timers:
 the UI only moves when a real step finishes.
 
+Failure rules (CA-01):
+- Every step has a time limit. An agent step may take two model calls (one retry on invalid
+  output), so its limit is 2 x LLM_TIMEOUT_SECONDS plus a short grace; a test run gets
+  TEST_TIMEOUT_SECONDS plus the same grace. A step that runs over is reported as failed.
+- Any error ends the project as "failed" with a project_failed event and the message stored in
+  session.error, so the API and the UI can show it. Nothing is reported as passed after an error.
+- The state is saved after every step, so a project can be reopened at the point it reached.
+
 TODO(berfin, CA-03): cancellation (POST /cancel) between steps.
 TODO(berfin, CA-04): stop the fix loop early when two rounds in a row fail the same tests.
 """
@@ -30,11 +38,18 @@ from .state import ProjectState
 from .traceability import build_traceability
 
 
+class StepTimeout(RuntimeError):
+    """A step did not finish inside its time limit."""
+
+
 class Orchestrator:
+    output_attempts = 2          # BaseAgent: first answer + one retry on invalid output
+    step_grace_seconds = 5.0     # added to every step limit for our own (non-model) work
+
     def __init__(self, state: ProjectState, llm: BudgetedLLM, settings: Settings,
                  save: Callable[[ProjectState], None] | None = None):
         self.state, self.llm, self.settings = state, llm, settings
-        self.save = save or (lambda s: None)
+        self._save_fn = save or (lambda s: None)
         self.analyst = AnalystAgent(llm)
         self.architect = ArchitectAgent(llm)
         self.developer = DeveloperAgent(llm)
@@ -48,15 +63,33 @@ class Orchestrator:
         self.state.events.append(ev)
         bus.publish(ev)
 
-    async def step(self, agent: str, task: str, owner, fn, *args):
+    def save(self, state: ProjectState | None = None) -> None:
+        self.state.session.tokens_used = self.llm.used
+        self.state.session.updated_at = utcnow()
+        self._save_fn(state or self.state)
+
+    def agent_timeout(self) -> float:
+        return self.settings.llm_timeout_seconds * self.output_attempts + self.step_grace_seconds
+
+    def test_timeout(self) -> float:
+        return self.settings.test_timeout_seconds + self.step_grace_seconds
+
+    async def step(self, agent: str, task: str, owner, fn, *args, timeout: float | None = None):
+        limit = self.agent_timeout() if timeout is None else timeout
         x = AgentExecution(id=f"X{len(self.state.executions) + 1}", agent=agent, task=task)
         self.state.executions.append(x)
         self.emit("agent_started", agent, "running", [x.id], task=task)
         before_in, before_out = self.llm.used_in, self.llm.used_out
         try:
-            result = await asyncio.to_thread(fn, *args)
+            # The worker thread cannot be killed, but its result is dropped after a timeout: only the
+            # orchestrator writes to the state, so a late answer can never change a failed project.
+            result = await asyncio.wait_for(asyncio.to_thread(fn, *args), timeout=limit)
             x.status = "done"
             return result
+        except asyncio.TimeoutError:
+            x.status = "failed"
+            x.error = f"{agent} did not finish \"{task}\" within {limit:g} seconds."
+            raise StepTimeout(x.error) from None
         except Exception as exc:
             x.status, x.error = "failed", str(exc)
             raise
@@ -76,6 +109,7 @@ class Orchestrator:
         self.emit("project_started", "orchestrator", "running", description=st.session.request.description,
                   mode=st.session.request.mode, run_label=st.session.run_label)
         try:
+            self.save(st)
             await self._requirements()
             await self._design()
             await self._code()
@@ -87,16 +121,25 @@ class Orchestrator:
             self.emit("project_completed", "orchestrator", "done",
                       tests_ok=bool(st.last_run and st.last_run.ok), verdict=st.review.verdict)
         except BudgetExceeded as exc:
-            st.session.status, st.session.error = "failed", str(exc)
-            self.emit("project_failed", "orchestrator", "error", error=str(exc), reason="budget")
+            self._fail(str(exc), reason="budget")
+        except StepTimeout as exc:
+            self._fail(str(exc), reason="timeout")
         except Exception as exc:  # noqa: BLE001 - every failure is reported, never hidden
-            st.session.status, st.session.error = "failed", f"{type(exc).__name__}: {exc}"
-            self.emit("project_failed", "orchestrator", "error", error=st.session.error)
+            self._fail(f"{type(exc).__name__}: {exc}", reason="error")
         finally:
-            st.session.tokens_used = self.llm.used
-            st.session.updated_at = utcnow()
-            self.save(st)
+            try:
+                self.save(st)
+            except Exception as exc:  # noqa: BLE001 - a broken database must not hide the run's outcome
+                if st.session.status != "failed":
+                    self._fail(f"Could not save the project: {type(exc).__name__}: {exc}", reason="save")
         return st
+
+    def _fail(self, message: str, reason: str) -> None:
+        st = self.state
+        st.session.status, st.session.error = "failed", message
+        failed = next((x for x in reversed(st.executions) if x.status == "failed"), None)
+        self.emit("project_failed", "orchestrator", "error", [failed.id] if failed else [],
+                  error=message, reason=reason, failed_agent=failed.agent if failed else None)
 
     async def _requirements(self) -> None:
         req = await self.step("analyst", "Write user stories and acceptance criteria", self.analyst,
@@ -140,7 +183,7 @@ class Orchestrator:
         st = self.state
         run_id = f"R{len(st.test_runs) + 1}"
         run = await self.step("qa", f"Run tests (round {st.fix_rounds})", None, run_tests, st.all_files(), run_id,
-                              st.fix_rounds, self.settings.test_timeout_seconds)
+                              st.fix_rounds, self.settings.test_timeout_seconds, timeout=self.test_timeout())
         st.test_runs.append(run)
         st.traceability = build_traceability(st)
         self.emit("test_run_completed", "qa", "done" if run.ok else "warning", [run.id], round=run.round,
@@ -169,6 +212,7 @@ class Orchestrator:
             st.code_history.append(code)
             self.emit("code_generated", "developer", "done", [f.path for f in code.files],
                       version=len(st.code_history), notes=code.notes)
+            self.save(st)
             await self._run_tests()
 
     async def _review(self) -> None:
