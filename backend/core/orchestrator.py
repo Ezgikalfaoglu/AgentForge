@@ -16,6 +16,12 @@ Failure rules (CA-01):
   session.error, so the API and the UI can show it. Nothing is reported as passed after an error.
 - The state is saved after every step, so a project can be reopened at the point it reached.
 
+Budget rules (CA-07):
+- Each AgentExecution records the tokens its own model calls used (also retried and unusable answers).
+- When the project has used 80% of its token budget one budget_warning event is published.
+- When the budget is used up the project stops as "failed" with reason "budget": the message says
+  how many tokens were used, and no further model call is made.
+
 TODO(berfin, CA-03): cancellation (POST /cancel) between steps.
 TODO(berfin, CA-04): stop the fix loop early when two rounds in a row fail the same tests.
 """
@@ -52,6 +58,7 @@ class Orchestrator:
                  save: Callable[[ProjectState], None] | None = None):
         self.state, self.llm, self.settings = state, llm, settings
         self._save_fn = save or (lambda s: None)
+        self._budget_warned = False
         self.analyst = AnalystAgent(llm)
         self.architect = ArchitectAgent(llm)
         self.developer = DeveloperAgent(llm)
@@ -104,6 +111,16 @@ class Orchestrator:
             if x.attempts > 1:
                 x.note = "Output was invalid on the first attempt and was retried once."
             self.emit("agent_finished", agent, "done" if x.status == "done" else "error", [x.id], task=task)
+            self._warn_if_budget_is_low(x)
+
+    def _warn_if_budget_is_low(self, execution: AgentExecution) -> None:
+        if self._budget_warned or not self.llm.warning_reached:
+            return
+        self._budget_warned = True
+        used, budget = self.llm.used, self.llm.budget
+        self.emit("budget_warning", "orchestrator", "warning", [execution.id], used=used, budget=budget,
+                  remaining=self.llm.remaining, percent=round(100 * used / budget),
+                  note=f"{used} of {budget} tokens are used. The project stops when the budget is used up.")
 
     # ---- pipeline -----------------------------------------------------------------------
     async def run(self) -> ProjectState:
@@ -124,7 +141,8 @@ class Orchestrator:
             self.emit("project_completed", "orchestrator", "done",
                       tests_ok=bool(st.last_run and st.last_run.ok), verdict=st.review.verdict)
         except BudgetExceeded as exc:
-            self._fail(str(exc), reason="budget")
+            st.session.stop_reason = "Token budget used up."
+            self._fail(str(exc), reason="budget", used=exc.used, budget=exc.budget)
         except StepTimeout as exc:
             self._fail(str(exc), reason="timeout")
         except Exception as exc:  # noqa: BLE001 - every failure is reported, never hidden
@@ -137,12 +155,12 @@ class Orchestrator:
                     self._fail(f"Could not save the project: {type(exc).__name__}: {exc}", reason="save")
         return st
 
-    def _fail(self, message: str, reason: str) -> None:
+    def _fail(self, message: str, reason: str, **details) -> None:
         st = self.state
         st.session.status, st.session.error = "failed", message
         failed = next((x for x in reversed(st.executions) if x.status == "failed"), None)
         self.emit("project_failed", "orchestrator", "error", [failed.id] if failed else [],
-                  error=message, reason=reason, failed_agent=failed.agent if failed else None)
+                  error=message, reason=reason, failed_agent=failed.agent if failed else None, **details)
 
     async def _requirements(self) -> None:
         req = await self.step("analyst", "Write user stories and acceptance criteria", self.analyst,

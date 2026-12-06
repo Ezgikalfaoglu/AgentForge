@@ -4,6 +4,13 @@
 - OfflineLLM: deterministic answers from fixtures/offline_demo.json for the labeled offline demo.
 - BudgetedLLM: counts tokens and stops the run when the session budget is used up.
 
+Budget rules (CA-07):
+- Tokens are the numbers the API reports (prompt + completion), also for answers that turned out
+  unusable. Nothing is estimated in live mode.
+- The check happens before each call: once the budget is reached no further call is made. The last
+  call that crossed the line is still counted, so `used` can end slightly above the budget.
+- At BUDGET_WARNING_RATIO of the budget the orchestrator publishes one budget_warning event.
+
 Live client rules (CA-05):
 - Network trouble (no connection, HTTP 429, HTTP 5xx) is retried NETWORK_RETRIES times with a growing
   wait. A call that already used the whole LLM_TIMEOUT_SECONDS is not repeated. Wrong key, unknown
@@ -29,6 +36,7 @@ FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "offline_demo.js
 NETWORK_RETRIES = 2                 # extra tries after the first one
 BACKOFF_SECONDS = (1.0, 2.0)        # wait before retry 1 and retry 2
 MAX_RETRY_WAIT_SECONDS = 30.0       # most time one call may spend waiting between tries
+BUDGET_WARNING_RATIO = 0.8          # share of the token budget that triggers the budget_warning event
 PLAIN_JSON_RULE = ("\n\nAnswer with exactly one JSON object and nothing else: no explanation, "
                    "no Markdown code fences.")
 JSON_FAILURE_MARKERS = ("failed to generate json", "failed to validate json", "json_validate_failed")
@@ -48,7 +56,13 @@ class LLMClient(Protocol):
 
 
 class BudgetExceeded(RuntimeError):
-    pass
+    """The project's token budget is used up. The message is written for the user."""
+
+    def __init__(self, used: int, budget: int):
+        super().__init__(f"The token budget for this project is used up: {used} of {budget} tokens. "
+                         "No further model calls were made. Try a smaller request or Quick mode, or raise "
+                         "TOKEN_BUDGET_QUICK / TOKEN_BUDGET_DEEP in backend/.env.")
+        self.used, self.budget = used, budget
 
 
 class LLMError(RuntimeError):
@@ -251,9 +265,18 @@ class BudgetedLLM:
         self.used_in = 0
         self.used_out = 0
 
+    @property
+    def remaining(self) -> int:
+        return max(0, self.budget - self.used)
+
+    @property
+    def warning_reached(self) -> bool:
+        """True from BUDGET_WARNING_RATIO of the budget on (a budget of 0 or less never warns)."""
+        return self.budget > 0 and self.used >= self.budget * BUDGET_WARNING_RATIO
+
     def chat(self, agent: str, system: str, user: str) -> LLMResponse:
         if self.used >= self.budget:
-            raise BudgetExceeded(f"Token budget of {self.budget} used up")
+            raise BudgetExceeded(self.used, self.budget)
         try:
             resp = self.inner.chat(agent, system, user)
         except LLMInvalidOutput as exc:  # an unusable answer still cost tokens

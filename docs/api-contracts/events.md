@@ -24,7 +24,8 @@
 | traceability_updated | qa | story ids | stories (id → status) |
 | review_completed | reviewer | | verdict, comments, security_notes |
 | package_ready | orchestrator | code file paths | |
-| project_completed / project_failed / project_cancelled | orchestrator | | tests_ok, verdict / error |
+| project_completed / project_failed / project_cancelled | orchestrator | failed execution id (failed only) | tests_ok, verdict / error, reason (`budget`, `timeout`, `error`, `save`), failed_agent, used + budget (reason `budget`) |
+| budget_warning | orchestrator | execution id that crossed the line | used, budget, remaining, percent, note. Sent once per project at 80% of the token budget |
 
 Rules: events are published only when a real step finishes (no timers). The UI rebuilds the graph from
 `/graph` after events; it never invents nodes. Test statuses come only from real pytest runs.
