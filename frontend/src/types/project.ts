@@ -17,7 +17,7 @@ export interface CodeBundle { files: SourceFile[]; notes: string }
 export interface TestCoverage { test: string; criteria: string[] }
 export interface TestBundle extends CodeBundle { coverage: TestCoverage[] }
 export interface TestResult { name: string; outcome: 'passed' | 'failed' | 'error' | 'skipped'; message?: string | null }
-export interface TestRun { id: string; round: number; passed: number; failed: number; errors: number; ok: boolean; results: TestResult[]; output: string }
+export interface TestRun { id: string; round: number; passed: number; failed: number; errors: number; ok: boolean; results: TestResult[]; output: string; python_version?: string | null; pytest_version?: string | null }
 export interface Review { verdict: 'approve' | 'changes_requested'; comments: string[]; security_notes: string[] }
 export interface CriterionTrace { criterion_id: string; story_id: string; text: string; tests: string[]; files: string[]; status: TraceStatus }
 export interface StoryTrace { story_id: string; story: string; status: TraceStatus; criteria: CriterionTrace[] }

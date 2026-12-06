@@ -104,6 +104,8 @@ class TestRun(BaseModel):
     ok: bool
     results: list[TestResult] = Field(default_factory=list)
     output: str = Field(default="", description="Last part of the pytest output")
+    python_version: str | None = Field(default=None, description="Python that ran the tests, e.g. 3.12.4")
+    pytest_version: str | None = Field(default=None, description="pytest that ran the tests")
 
     @property
     def total(self) -> int:
