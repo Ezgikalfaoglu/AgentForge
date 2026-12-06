@@ -1,0 +1,519 @@
+
+"""Software Architect tests.
+
+Owner: Azra
+Tasks: GA-03, GA-04
+"""
+
+import json
+
+import pytest
+
+from backend.agents.architect import ArchitectAgent
+from backend.agents.base import AgentOutputError
+from backend.core.llm import LLMResponse
+from backend.schemas.models import Design, Requirements
+
+
+class FakeLLM:
+    """Returns predefined responses without calling a real LLM."""
+
+    name = "fake-llm"
+
+    def __init__(self, responses: list[str]):
+        self.responses = responses
+        self.calls = 0
+
+    def chat(
+        self, agent: str, system: str, user: str
+    ) -> LLMResponse:
+
+        if self.calls >= len(self.responses):
+            raise AssertionError(
+                "Unexpected additional LLM call."
+            )
+
+        response = self.responses[self.calls]
+        self.calls += 1
+
+        return LLMResponse(text=response)
+
+
+@pytest.fixture
+def requirements():
+    return Requirements(
+        summary="A simple book library API.",
+        assumptions=[
+            "Books are stored in memory."
+        ],
+        stories=[
+            {
+                "id": "US-1",
+                "story": "As a user, I want to add books.",
+                "acceptance_criteria": [
+                    {
+                        "id": "US-1.1",
+                        "text": (
+                            "Given a valid book, "
+                            "POST /books returns 201."
+                        ),
+                    }
+                ],
+            },
+            {
+                "id": "US-2",
+                "story": "As a user, I want to list books.",
+                "acceptance_criteria": [
+                    {
+                        "id": "US-2.1",
+                        "text": (
+                            "Given an empty library, "
+                            "GET /books returns an empty list."
+                        ),
+                    }
+                ],
+            },
+            {
+                "id": "US-3",
+                "story": "As a user, I want to find a book.",
+                "acceptance_criteria": [
+                    {
+                        "id": "US-3.1",
+                        "text": (
+                            "Given an unknown ISBN, "
+                            "GET /books/{isbn} returns 404."
+                        ),
+                    }
+                ],
+            },
+        ],
+    )
+
+
+def valid_design() -> dict:
+    """Creates a valid stateful application design."""
+
+    return {
+        "components": [
+            "FastAPI application",
+            "In-memory storage",
+        ],
+        "files": [
+            {
+                "path": "app.py",
+                "purpose": "REST API endpoints",
+                "stories": [
+                    "US-1",
+                    "US-2",
+                    "US-3",
+                ],
+            },
+            {
+                "path": "storage.py",
+                "purpose": "In-memory book storage",
+                "stories": [
+                    "US-1",
+                    "US-2",
+                    "US-3",
+                ],
+            },
+            {
+                "path": "tests/test_library.py",
+                "purpose": "Unit tests written by QA",
+                "stories": [],
+            },
+        ],
+        "interfaces": [
+            "POST /books {title, isbn} -> 201 Book",
+            "GET /books -> 200 list[Book]",
+            "GET /books/{isbn} -> 200 Book or 404",
+            "storage.reset() -> None",
+        ],
+        "notes": "Store books in memory.",
+    }
+
+
+def test_architect_returns_valid_design(requirements):
+    llm = FakeLLM([
+        json.dumps(valid_design())
+    ])
+
+    agent = ArchitectAgent(llm)
+    result = agent.run(requirements)
+
+    assert isinstance(result, Design)
+    assert len(result.files) == 3
+
+    assert llm.calls == 1
+    assert agent.last_attempts == 1
+
+
+def test_invalid_json_retries_once(requirements):
+    llm = FakeLLM([
+        "Invalid JSON",
+        json.dumps(valid_design()),
+    ])
+
+    agent = ArchitectAgent(llm)
+    result = agent.run(requirements)
+
+    assert isinstance(result, Design)
+    assert llm.calls == 2
+    assert agent.last_attempts == 2
+
+
+@pytest.mark.parametrize(
+    "invalid_case",
+    [
+        "missing_story",
+        "story_only_in_tests",
+        "unknown_story",
+        "no_test_file",
+        "multiple_test_files",
+        "non_python_test_file",
+        "duplicate_path",
+        "missing_reset",
+    ],
+)
+def test_invalid_design_retries_once(
+    requirements, invalid_case
+):
+    invalid = valid_design()
+
+    if invalid_case == "missing_story":
+        for file in invalid["files"]:
+            file["stories"] = [
+                story_id
+                for story_id in file["stories"]
+                if story_id != "US-3"
+            ]
+
+    elif invalid_case == "story_only_in_tests":
+        for file in invalid["files"]:
+            file["stories"] = [
+                story_id
+                for story_id in file["stories"]
+                if story_id != "US-3"
+            ]
+
+        invalid["files"][-1]["stories"] = ["US-3"]
+
+    elif invalid_case == "unknown_story":
+        invalid["files"][0]["stories"].append(
+            "US-99"
+        )
+
+    elif invalid_case == "no_test_file":
+        invalid["files"].pop()
+
+    elif invalid_case == "multiple_test_files":
+        invalid["files"].append(
+            {
+                "path": "tests/test_extra.py",
+                "purpose": "Additional tests",
+                "stories": [],
+            }
+        )
+
+    elif invalid_case == "non_python_test_file":
+        invalid["files"][-1]["path"] = (
+            "tests/test_library.txt"
+        )
+
+    elif invalid_case == "duplicate_path":
+        invalid["files"].append(
+            invalid["files"][0].copy()
+        )
+
+    elif invalid_case == "missing_reset":
+        invalid["interfaces"] = [
+            interface
+            for interface in invalid["interfaces"]
+            if "reset()" not in interface
+        ]
+
+    llm = FakeLLM([
+        json.dumps(invalid),
+        json.dumps(valid_design()),
+    ])
+
+    agent = ArchitectAgent(llm)
+    result = agent.run(requirements)
+
+    assert isinstance(result, Design)
+    assert llm.calls == 2
+    assert agent.last_attempts == 2
+
+
+def test_invalid_design_after_retry_raises_error(
+    requirements
+):
+    invalid = valid_design()
+    invalid["files"].pop()
+
+    llm = FakeLLM([
+        json.dumps(invalid),
+        json.dumps(invalid),
+    ])
+
+    agent = ArchitectAgent(llm)
+
+    with pytest.raises(AgentOutputError):
+        agent.run(requirements)
+
+    assert llm.calls == 2
+    assert agent.last_attempts == 2
+
+
+def test_missing_story_error_is_clear(requirements):
+    invalid = valid_design()
+
+    for file in invalid["files"]:
+        file["stories"] = [
+            story_id
+            for story_id in file["stories"]
+            if story_id != "US-3"
+        ]
+
+    llm = FakeLLM([
+        json.dumps(invalid),
+        json.dumps(invalid),
+    ])
+
+    agent = ArchitectAgent(llm)
+
+    with pytest.raises(AgentOutputError):
+        agent.run(requirements)
+
+    assert llm.calls == 2
+
+
+def test_stateless_design_does_not_need_reset(
+    requirements
+):
+    stateless_requirements = requirements.model_copy(
+        update={
+            "summary": "A simple calculator.",
+            "assumptions": [
+                "Each operation is independent."
+            ],
+        }
+    )
+
+    payload = {
+        "components": [
+            "Calculator functions"
+        ],
+        "files": [
+            {
+                "path": "calculator.py",
+                "purpose": "Arithmetic operations",
+                "stories": [
+                    "US-1",
+                    "US-2",
+                    "US-3",
+                ],
+            },
+            {
+                "path": "validation.py",
+                "purpose": "Input validation",
+                "stories": [
+                    "US-1",
+                    "US-2",
+                    "US-3",
+                ],
+            },
+            {
+                "path": "tests/test_calculator.py",
+                "purpose": "Unit tests",
+                "stories": [],
+            },
+        ],
+        "interfaces": [
+            "add(a: float, b: float) -> float",
+            "subtract(a: float, b: float) -> float",
+            "multiply(a: float, b: float) -> float",
+        ],
+        "notes": "Each call is independent.",
+    }
+
+    llm = FakeLLM([
+        json.dumps(payload)
+    ])
+
+    agent = ArchitectAgent(llm)
+    result = agent.run(stateless_requirements)
+
+    assert isinstance(result, Design)
+    assert llm.calls == 1
+
+
+def test_interfaces_are_preserved(requirements):
+    payload = valid_design()
+
+    llm = FakeLLM([
+        json.dumps(payload)
+    ])
+
+    agent = ArchitectAgent(llm)
+    result = agent.run(requirements)
+
+    assert result.interfaces == payload["interfaces"]
+    assert llm.calls == 1
+
+
+def test_architect_prompt_contains_required_rules():
+    llm = FakeLLM([])
+    agent = ArchitectAgent(llm)
+
+    prompt = agent.system_prompt().lower()
+
+    assert "exactly one" in prompt
+    assert "tests/" in prompt
+    assert "reset()" in prompt
+    assert "user story" in prompt
+    assert "signature or endpoint" in prompt
+    assert "json" in prompt
+
+    assert llm.calls == 0
+
+@pytest.mark.parametrize("application_count", [1, 5])
+def test_invalid_application_file_count_retries(
+    requirements, application_count
+):
+    invalid = valid_design()
+
+    if application_count == 1:
+        invalid["files"] = [
+            invalid["files"][0],
+            invalid["files"][-1],
+        ]
+    else:
+        invalid["files"] = [
+            {
+                "path": f"module_{i}.py",
+                "purpose": "Application logic",
+                "stories": ["US-1", "US-2", "US-3"],
+            }
+            for i in range(application_count)
+        ] + [invalid["files"][-1]]
+
+    llm = FakeLLM([
+        json.dumps(invalid),
+        json.dumps(valid_design()),
+    ])
+
+    agent = ArchitectAgent(llm)
+    result = agent.run(requirements)
+
+    assert isinstance(result, Design)
+    assert llm.calls == 2
+    assert agent.last_attempts == 2
+
+@pytest.mark.parametrize(
+    "notes",
+    [
+        (
+            "The application is stateless; no in-memory state "
+            "is maintained, so no reset() function is required."
+        ),
+
+        "The application works without in-memory storage.",
+
+        "The calculator uses no global state.",
+    ],
+)
+def test_stateless_negative_memory_description(
+    requirements, notes
+):
+    stateless_requirements = Requirements(
+        summary="A simple calculator.",
+        assumptions=["Each operation is independent."],
+        stories=[
+            {
+                "id": f"US-{i}",
+                "story": f"Perform {operation}.",
+                "acceptance_criteria": [
+                    {
+                        "id": f"US-{i}.1",
+                        "text": criterion,
+                    }
+                ],
+            }
+            for i, operation, criterion in [
+                (1, "addition", "add(2, 3) returns 5."),
+                (2, "subtraction", "subtract(5, 2) returns 3."),
+                (3, "multiplication", "multiply(4, 3) returns 12."),
+            ]
+        ],
+    )
+
+    payload = {
+        "components": [
+            "Calculator logic",
+            "Input validation",
+        ],
+        "files": [
+            {
+                "path": "calculator.py",
+                "purpose": "Arithmetic operations",
+                "stories": ["US-1", "US-2", "US-3"],
+            },
+            {
+                "path": "utils.py",
+                "purpose": "Numeric input validation",
+                "stories": [],
+            },
+            {
+                "path": "tests/test_calculator.py",
+                "purpose": "Unit tests",
+                "stories": [],
+            },
+        ],
+        "interfaces": [
+            "add(a: float, b: float) -> float",
+            "subtract(a: float, b: float) -> float",
+            "multiply(a: float, b: float) -> float",
+        ],
+        "notes": notes,
+    }
+
+    llm = FakeLLM([
+        json.dumps(payload)
+    ])
+
+    agent = ArchitectAgent(llm)
+    result = agent.run(stateless_requirements)
+
+    assert isinstance(result, Design)
+    assert llm.calls == 1
+    assert agent.last_attempts == 1
+
+
+def test_positive_memory_state_still_requires_reset(
+    requirements
+):
+    invalid = valid_design()
+
+    invalid["notes"] = (
+        "The application has no global state, "
+        "but uses in-memory storage."
+    )
+
+    invalid["interfaces"] = [
+        interface
+        for interface in invalid["interfaces"]
+        if "reset()" not in interface
+    ]
+
+    llm = FakeLLM([
+        json.dumps(invalid),
+        json.dumps(valid_design()),
+    ])
+
+    agent = ArchitectAgent(llm)
+    result = agent.run(requirements)
+
+    assert isinstance(result, Design)
+    assert llm.calls == 2
+    assert agent.last_attempts == 2
