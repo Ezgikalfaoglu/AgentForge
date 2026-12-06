@@ -3,15 +3,35 @@
 - OpenAICompatibleClient: any OpenAI-compatible API (OpenAI, Groq, OpenRouter, Ollama ...).
 - OfflineLLM: deterministic answers from fixtures/offline_demo.json for the labeled offline demo.
 - BudgetedLLM: counts tokens and stops the run when the session budget is used up.
+
+Live client rules (CA-05):
+- Network trouble (no connection, HTTP 429, HTTP 5xx) is retried NETWORK_RETRIES times with a growing
+  wait. A call that already used the whole LLM_TIMEOUT_SECONDS is not repeated. Wrong key, unknown
+  model and other refused requests are never retried. Every failure ends as an LLMError whose
+  message can be shown to the user.
+- JSON output: the client asks for response_format=json_object. A provider that does not support it
+  is switched to "plain" mode once (the prompt asks for JSON and extract_json() cleans the answer).
+- Some providers (Groq) answer HTTP 400 "Failed to generate JSON" / "Failed to validate JSON" when
+  the model's JSON is broken. That is the model's mistake, not the network's, so it is raised as
+  LLMInvalidOutput: BaseAgent counts it as the one invalid answer it may retry, and the retry for
+  that agent is sent in plain mode so the provider cannot reject it the same way.
 """
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Callable, Protocol
 
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "offline_demo.json"
+
+NETWORK_RETRIES = 2                 # extra tries after the first one
+BACKOFF_SECONDS = (1.0, 2.0)        # wait before retry 1 and retry 2
+MAX_RETRY_WAIT_SECONDS = 30.0       # most time one call may spend waiting between tries
+PLAIN_JSON_RULE = ("\n\nAnswer with exactly one JSON object and nothing else: no explanation, "
+                   "no Markdown code fences.")
+JSON_FAILURE_MARKERS = ("failed to generate json", "failed to validate json", "json_validate_failed")
 
 
 @dataclass
@@ -31,24 +51,171 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
+class LLMError(RuntimeError):
+    """The model API could not give an answer. The message is written for the user."""
+
+
+class LLMInvalidOutput(LLMError):
+    """The model answered, but not with usable JSON (empty, cut off, or refused by the provider's
+    JSON check). BaseAgent treats this like any other invalid answer: one retry, then an error."""
+
+    def __init__(self, message: str, raw: str = "", prompt_tokens: int = 0, completion_tokens: int = 0):
+        super().__init__(message)
+        self.raw, self.prompt_tokens, self.completion_tokens = raw, prompt_tokens, completion_tokens
+
+
+def extract_json(text: str) -> str:
+    """Returns the JSON object inside a model answer: drops Markdown fences and text around it.
+    Valid JSON comes back unchanged; text without an object comes back as it is (and fails to parse)."""
+    t = (text or "").strip()
+    if t.startswith("```"):
+        t = t.split("\n", 1)[1] if "\n" in t else ""
+        t = t.rsplit("```", 1)[0].strip()
+    if not t.startswith("{"):
+        start, end = t.find("{"), t.rfind("}")
+        if 0 <= start < end:
+            t = t[start:end + 1]
+    return t
+
+
+class _FormatUnsupported(Exception):
+    """Internal: the provider refused response_format; switch to plain mode."""
+
+
 class OpenAICompatibleClient:
-    def __init__(self, api_key: str, model: str, base_url: str | None = None, timeout: float = 90):
-        from openai import OpenAI  # imported lazily so offline mode needs no network setup
+    def __init__(self, api_key: str, model: str, base_url: str | None = None, timeout: float = 90, *,
+                 client=None, sleep: Callable[[float], None] = time.sleep):
+        if client is None:
+            from openai import OpenAI  # imported lazily so offline mode needs no network setup
 
-        self._client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
+            # max_retries=0: retries are done here, so they are counted, bounded and tested.
+            client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout, max_retries=0)
+        self._client = client
+        self._sleep = sleep
         self.model = model
+        self.base_url = base_url
+        self.timeout = timeout
         self.name = f"openai-compatible:{model}"
+        self.json_mode = True                 # False after the provider refused response_format
+        self._plain_once: set[str] = set()    # agents whose next call is sent without response_format
 
+    # ---- public -----------------------------------------------------------------------------
     def chat(self, agent: str, system: str, user: str) -> LLMResponse:
+        plain = not self.json_mode or agent in self._plain_once
+        self._plain_once.discard(agent)
+        try:
+            try:
+                return self._call(system, user, plain)
+            except _FormatUnsupported:
+                self.json_mode = False
+                return self._call(system, user, True)
+        except LLMInvalidOutput:
+            if not plain:  # only the retry right after a JSON-mode failure goes out in plain mode
+                self._plain_once.add(agent)
+            raise
+
+    # ---- one call with network retries ----------------------------------------------------------
+    def _call(self, system: str, user: str, plain: bool) -> LLMResponse:
+        waited = 0.0
+        for attempt in range(NETWORK_RETRIES + 1):
+            try:
+                return self._create(system, user, plain)
+            except (LLMError, _FormatUnsupported):
+                raise
+            except Exception as exc:  # noqa: BLE001 - classified below; unknown errors are re-raised
+                retry, error, retry_after = self._classify(exc, plain)
+                if error is None:
+                    raise
+                if not retry or attempt == NETWORK_RETRIES:
+                    if retry:
+                        error = LLMError(f"{error} Tried {attempt + 1} times.")
+                    raise error from exc
+                wait = retry_after if retry_after is not None else BACKOFF_SECONDS[attempt]
+                wait = max(0.0, min(wait, MAX_RETRY_WAIT_SECONDS - waited))
+                self._sleep(wait)
+                waited += wait
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def _create(self, system: str, user: str, plain: bool) -> LLMResponse:
+        kwargs: dict = {"model": self.model, "temperature": 0.2}
+        if plain:
+            system = system + PLAIN_JSON_RULE
+        else:
+            kwargs["response_format"] = {"type": "json_object"}
         resp = self._client.chat.completions.create(
-            model=self.model,
-            temperature=0.2,
-            response_format={"type": "json_object"},
-            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-        )
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}], **kwargs)
         usage = getattr(resp, "usage", None)
-        return LLMResponse(resp.choices[0].message.content or "", getattr(usage, "prompt_tokens", 0) or 0,
-                           getattr(usage, "completion_tokens", 0) or 0)
+        tokens_in = getattr(usage, "prompt_tokens", 0) or 0
+        tokens_out = getattr(usage, "completion_tokens", 0) or 0
+        choice = resp.choices[0]
+        text = choice.message.content or ""
+        if getattr(choice, "finish_reason", None) == "length":
+            raise LLMInvalidOutput("the answer was cut off at the model's output limit, so the JSON is incomplete",
+                                   text, tokens_in, tokens_out)
+        if not text.strip():
+            raise LLMInvalidOutput("the model returned an empty answer", "", tokens_in, tokens_out)
+        return LLMResponse(extract_json(text) if plain else text, tokens_in, tokens_out)
+
+    # ---- errors -----------------------------------------------------------------------------
+    def _classify(self, exc: Exception, plain: bool) -> tuple[bool, Exception | None, float | None]:
+        """-> (retry?, error to raise, seconds the server asked us to wait). error None = not ours."""
+        import openai
+
+        where = self.base_url or "the default OpenAI address"
+        if isinstance(exc, openai.APITimeoutError):
+            return False, LLMError(f"The model API did not answer within {self.timeout:g} seconds "
+                                   "(LLM_TIMEOUT_SECONDS)."), None
+        if isinstance(exc, openai.APIConnectionError):
+            return True, LLMError(f"Could not reach the model API at {where}. Check the internet connection "
+                                  "and LLM_BASE_URL."), None
+        if not isinstance(exc, openai.APIStatusError):
+            return False, None, None
+
+        status = exc.status_code
+        detail = _error_text(exc)
+        if status == 429:
+            return True, LLMError("The model API rate limit was reached (HTTP 429). Wait a minute, or use a "
+                                  "model with a higher limit."), _retry_after(exc)
+        if status >= 500:
+            return True, LLMError(f"The model API had a server error (HTTP {status})."), _retry_after(exc)
+        if status in (401, 403):
+            return False, LLMError(f"The model API rejected the API key (HTTP {status}). Check LLM_API_KEY in "
+                                   "backend/.env."), None
+        if status == 404:
+            return False, LLMError(f"Model '{self.model}' was not found at {where} (HTTP 404). Check LLM_MODEL "
+                                   "and LLM_BASE_URL."), None
+        if status in (400, 422):
+            low = detail.lower()
+            if any(m in low for m in JSON_FAILURE_MARKERS):
+                return False, LLMInvalidOutput(f"the provider rejected the answer as invalid JSON ({detail[:200]})",
+                                               _failed_generation(exc)), None
+            if not plain and ("response_format" in low or "json_object" in low or "json mode" in low):
+                return False, _FormatUnsupported(), None
+        return False, LLMError(f"The model API refused the request (HTTP {status}): {detail[:300]}"), None
+
+
+def _error_body(exc) -> dict:
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict) and isinstance(body.get("error"), dict):
+        body = body["error"]
+    return body if isinstance(body, dict) else {}
+
+
+def _error_text(exc) -> str:
+    body = _error_body(exc)
+    parts = [str(body.get("code") or ""), str(body.get("message") or getattr(exc, "message", "") or exc)]
+    return ": ".join(p for p in parts if p)
+
+
+def _failed_generation(exc) -> str:
+    return str(_error_body(exc).get("failed_generation") or "")
+
+
+def _retry_after(exc) -> float | None:
+    try:
+        return float(exc.response.headers.get("retry-after"))
+    except (AttributeError, TypeError, ValueError):
+        return None
 
 
 class OfflineLLM:
@@ -87,11 +254,18 @@ class BudgetedLLM:
     def chat(self, agent: str, system: str, user: str) -> LLMResponse:
         if self.used >= self.budget:
             raise BudgetExceeded(f"Token budget of {self.budget} used up")
-        resp = self.inner.chat(agent, system, user)
-        self.used_in += resp.prompt_tokens
-        self.used_out += resp.completion_tokens
-        self.used = self.used_in + self.used_out
+        try:
+            resp = self.inner.chat(agent, system, user)
+        except LLMInvalidOutput as exc:  # an unusable answer still cost tokens
+            self._count(exc.prompt_tokens, exc.completion_tokens)
+            raise
+        self._count(resp.prompt_tokens, resp.completion_tokens)
         return resp
+
+    def _count(self, tokens_in: int, tokens_out: int) -> None:
+        self.used_in += tokens_in
+        self.used_out += tokens_out
+        self.used = self.used_in + self.used_out
 
 
 def make_llm(settings) -> LLMClient:

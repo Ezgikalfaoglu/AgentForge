@@ -9,7 +9,8 @@ the UI only moves when a real step finishes.
 
 Failure rules (CA-01):
 - Every step has a time limit. An agent step may take two model calls (one retry on invalid
-  output), so its limit is 2 x LLM_TIMEOUT_SECONDS plus a short grace; a test run gets
+  output), and each call may wait between network retries, so its limit is
+  2 x (LLM_TIMEOUT_SECONDS + the client's retry wait) plus a short grace; a test run gets
   TEST_TIMEOUT_SECONDS plus the same grace. A step that runs over is reported as failed.
 - Any error ends the project as "failed" with a project_failed event and the message stored in
   session.error, so the API and the UI can show it. Nothing is reported as passed after an error.
@@ -32,7 +33,7 @@ from ..config import Settings
 from ..schemas.events import ProjectEvent
 from ..schemas.models import AgentExecution, utcnow
 from .events import bus
-from .llm import BudgetedLLM, BudgetExceeded
+from .llm import MAX_RETRY_WAIT_SECONDS, BudgetedLLM, BudgetExceeded
 from .sandbox import run_tests
 from .state import ProjectState
 from .traceability import build_traceability
@@ -44,6 +45,7 @@ class StepTimeout(RuntimeError):
 
 class Orchestrator:
     output_attempts = 2          # BaseAgent: first answer + one retry on invalid output
+    retry_wait_seconds = MAX_RETRY_WAIT_SECONDS  # most time one model call waits between network retries
     step_grace_seconds = 5.0     # added to every step limit for our own (non-model) work
 
     def __init__(self, state: ProjectState, llm: BudgetedLLM, settings: Settings,
@@ -69,7 +71,8 @@ class Orchestrator:
         self._save_fn(state or self.state)
 
     def agent_timeout(self) -> float:
-        return self.settings.llm_timeout_seconds * self.output_attempts + self.step_grace_seconds
+        per_call = self.settings.llm_timeout_seconds + self.retry_wait_seconds
+        return per_call * self.output_attempts + self.step_grace_seconds
 
     def test_timeout(self) -> float:
         return self.settings.test_timeout_seconds + self.step_grace_seconds

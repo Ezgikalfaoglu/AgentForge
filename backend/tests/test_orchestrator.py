@@ -41,7 +41,7 @@ class ScriptedLLM:
 
 def orchestrator(state, settings, llm, budget=120_000, save=None):
     orch = Orchestrator(state, BudgetedLLM(llm, budget), settings, save=save)
-    orch.step_grace_seconds = 0
+    orch.step_grace_seconds = orch.retry_wait_seconds = 0
     return orch
 
 
@@ -171,3 +171,20 @@ def test_error_message_is_visible_in_the_api(monkeypatch, tmp_path):
         assert "no model today" in body["session"]["error"]
         assert body["executions"][0]["status"] == "failed" and "no model today" in body["executions"][0]["error"]
     get_settings.cache_clear()
+
+
+async def test_network_failure_ends_with_a_message_the_user_can_read(state, settings):
+    from backend.core.llm import LLMError
+
+    llm = ScriptedLLM(qa=[LLMError("Could not reach the model API at https://api.example/v1. Check the internet "
+                                   "connection and LLM_BASE_URL. Tried 3 times.")])
+    st = await orchestrator(state, settings, llm).run()
+    assert st.session.status == "failed"
+    assert "Could not reach the model API" in st.session.error and "Tried 3 times" in st.session.error
+    assert llm.calls.count("qa") == 1  # a network failure is not an invalid answer: no agent-level retry
+
+
+def test_default_agent_step_limit_covers_two_calls_and_their_retry_waits(state, settings):
+    orch = Orchestrator(state, BudgetedLLM(OfflineLLM(), 1000), settings)
+    assert orch.agent_timeout() == 2 * (settings.llm_timeout_seconds + 30) + 5
+    assert orch.test_timeout() == settings.test_timeout_seconds + 5
