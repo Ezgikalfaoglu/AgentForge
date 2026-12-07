@@ -329,8 +329,8 @@ def _known_limitations(state: ProjectState) -> list[str]:
     if state.session.stop_reason:
         limitations.append(f"Stop reason: {state.session.stop_reason}")
 
-        if not limitations:
-            limitations.append(
+    if not limitations:
+        limitations.append(
                 "No additional limitations were recorded "
                 "in the current project state. "
                 "This does not guarantee defect-free code."

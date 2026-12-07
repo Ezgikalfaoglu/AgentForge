@@ -565,3 +565,40 @@ def test_reviewer_observations_separated(delivery_state):
     for comment in delivery_state.review.comments:
         assert comment not in known
         assert f"- {comment}" in observations
+def test_successful_live_run_has_limitations_fallback(delivery_state):
+    delivery_state.session.run_label = "live"
+    delivery_state.session.error = None
+    delivery_state.session.stop_reason = None
+
+    report = to_markdown(delivery_state)
+
+    known = limitations(report).split(
+        "### Reviewer observations", 1
+    )[0]
+
+    assert (
+        "No additional limitations were recorded "
+        "in the current project state. "
+        "This does not guarantee defect-free code."
+    ) in known
+
+    assert "fixed agent responses" not in known
+
+
+def test_limitations_fallback_not_shown_when_limitations_exist(
+    delivery_state
+):
+    delivery_state.session.run_label = "live"
+
+    delivery_state.review.security_notes = [
+        "Avoid hardcoded credentials."
+    ]
+
+    report = to_markdown(delivery_state)
+
+    known = limitations(report).split(
+        "### Reviewer observations", 1
+    )[0]
+
+    assert "Security: Avoid hardcoded credentials." in known
+    assert "No additional limitations were recorded" not in known
