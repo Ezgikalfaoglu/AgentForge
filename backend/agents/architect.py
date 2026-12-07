@@ -131,14 +131,50 @@ def create_design_validator(requirements: Requirements) -> type[Design]:
                 "memory storage",
                 "memory state",
                 "memory store",
+            )
+
+            shared_state_markers = (
                 "global state",
                 "global dictionary",
                 "global list",
+                "global storage",
+                "shared state",
+                "shared mutable state",
+                "shared storage",
+                "shared in-memory",
+                "module-level state",
+                "module-level storage",
+                "module-level dictionary",
+                "module-level list",
+                "class-level state",
+                "class-level mutable state",
+                "class-level storage",
+                "class-level dictionary",
+                "class-level list",
+                "class variables",
             )
 
-            # Remove explicit negative memory-state expressions.
-            # A stateless application does not require reset().
-            for marker in memory_markers:
+            instance_state_markers = (
+                "instance state",
+                "instance-level state",
+                "instance-specific state",
+                "per-instance state",
+                "per-instance",
+                "instance attributes",
+                "instance variables",
+                "each instance",
+                "each object",
+                "fresh instance",
+                "new instance",
+                "object-specific state",
+            )
+
+            # Remove explicitly negated state descriptions.
+            for marker in (
+                *memory_markers,
+                *shared_state_markers,
+                *instance_state_markers,
+            ):
                 design_text = re.sub(
                     r"\b(?:no|without)\s+"
                     + re.escape(marker)
@@ -152,17 +188,40 @@ def create_design_validator(requirements: Requirements) -> type[Design]:
                 for marker in memory_markers
             )
 
-            # Stateful applications need a reset interface.
-            if uses_memory_state:
+            uses_shared_state = any(
+                marker in design_text
+                for marker in shared_state_markers
+            )
+
+            uses_instance_state = any(
+                marker in design_text
+                for marker in instance_state_markers
+            )
+
+            # Shared state must be reset between tests.
+            # Isolated instance state can use fresh objects.
+            requires_reset = (
+                uses_shared_state
+                or (
+                    uses_memory_state
+                    and not uses_instance_state
+                )
+            )
+
+            if requires_reset:
                 has_reset = any(
-                    re.search(r"\breset\s*\(\s*\)", interface)
+                    re.search(
+                        r"\breset\s*\(\s*(?:cls)?\s*\)",
+                        interface,
+                    )
                     for interface in self.interfaces
                 )
 
                 if not has_reset:
                     raise ValueError(
-                        "In-memory state requires a reset() "
-                        "function in the interfaces list."
+                        "Shared in-memory state requires a "
+                        "reset() function or reset(cls) "
+                        "class method in the interfaces list."
                     )
 
             return self

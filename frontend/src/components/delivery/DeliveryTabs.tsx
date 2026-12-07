@@ -668,12 +668,14 @@ export function ReviewTab({
                     {review.comments.map((comment, index) => (
                         <div
                             key={index}
-                            className="flex gap-3 rounded-xl border border-line p-4"
+                            className="flex items-start gap-3 rounded-xl border border-line p-4"
                         >
 
-                            <Tag tone="indigo">
-                                {index + 1}
-                            </Tag>
+                            <div className="shrink-0">
+                                <Tag tone="indigo">
+                                    {index + 1}
+                                </Tag>
+                            </div>
 
                             <p className="text-sm leading-relaxed">
                                 {comment}
