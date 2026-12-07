@@ -9,7 +9,7 @@
 }
 @layer components {
   .card { @apply bg-white rounded-card shadow-card; }
-  .btn { @apply inline-flex items-center justify-center gap-2 h-11 px-[18px] rounded-btn text-[14.5px] font-bold whitespace-nowrap transition; }
+  .btn { @apply inline-flex items-center justify-center gap-2 h-11 px-[18px] rounded-btn text-[14.5px] font-bold whitespace-nowrap transition disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none; }
   .btn-primary { @apply btn bg-indigo text-white hover:bg-[#4747EE] shadow-[0_8px_18px_-8px_rgba(91,91,255,.75)]; }
   .btn-secondary { @apply btn bg-white border-[1.5px] border-line hover:border-indigo hover:text-indigo-text; }
   .field { @apply h-12 w-full rounded-btn border-[1.5px] border-line bg-white px-4 text-[15px] outline-none focus:border-indigo focus:ring-4 focus:ring-indigo-tint; }
