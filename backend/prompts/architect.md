@@ -24,10 +24,38 @@ Rules:
 - The test file is additional to the 2 to 4 application files.
 
 3. State management
-- Explicitly describe whether the application keeps state in memory.
-- If the application keeps state in memory, plan a reset() function.
-- Include reset() in the interfaces list.
-- The reset() function must clear all stored state so tests can start clean.
+- Explicitly describe the application's state management strategy.
+- Distinguish between stateless operations, isolated instance state,
+  and shared mutable state.
+
+- Stateless applications:
+  - No reset() function is required.
+
+- Instance-based applications:
+  - State belongs to individual object instances.
+  - Each test should create a fresh instance.
+  - A reset() function is not mandatory when instance state is isolated.
+  - Do not introduce unnecessary reset methods outside the requirements.
+
+- Shared mutable state:
+  - Global, module-level, or shared class-level mutable state
+    must provide a reset mechanism.
+  - Include reset() or reset(cls) in the interfaces list.
+  - The reset mechanism must clear shared state between tests.
+  - An instance-level reset(self) alone is not sufficient
+    to reset shared application state.
+
+- If both instance state and shared mutable state exist,
+  the shared state still requires a reset mechanism.
+
+Examples:
+- Calculator with independent operations: no reset required.
+- BankAccount with an independent balance per instance:
+  create a fresh BankAccount for each test.
+- REST API with shared in-memory storage:
+  include storage.reset() -> None.
+- Class-level shared mutable storage:
+  include Storage.reset(cls) -> None.
 
 4. Interfaces
 - Write each interface as an exact function signature or endpoint.
@@ -56,7 +84,9 @@ Examples of complete interfaces:
 6. Final validation before responding
 - Check that every user story is mapped to an application file.
 - Check that the files array contains exactly one Python file under tests/.
-- Check that in-memory state has a reset() interface.
+- Check that shared mutable state has a reset() or reset(cls) interface.
+- Check that isolated instance state supports fresh objects for test isolation.
+- Do not require reset() for stateless or isolated instance-based applications.
 - Check that all required fields are present.
 - Return only a valid json object.
 - Use double quotes for all JSON keys and string values.

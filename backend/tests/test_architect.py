@@ -517,3 +517,211 @@ def test_positive_memory_state_still_requires_reset(
     assert isinstance(result, Design)
     assert llm.calls == 2
     assert agent.last_attempts == 2
+def bank_account_design() -> dict:
+    """Creates an isolated instance-based application design."""
+
+    return {
+        "components": [
+            "BankAccount class",
+            "Transaction validation",
+        ],
+        "files": [
+            {
+                "path": "bank_account.py",
+                "purpose": "Manage individual account balances",
+                "stories": ["US-1", "US-2", "US-3"],
+            },
+            {
+                "path": "validation.py",
+                "purpose": "Validate transaction amounts",
+                "stories": ["US-1", "US-2"],
+            },
+            {
+                "path": "tests/test_bank_account.py",
+                "purpose": "Unit tests using fresh account instances",
+                "stories": [],
+            },
+        ],
+        "interfaces": [
+            "BankAccount.__init__(self, balance: float) -> None",
+            "BankAccount.deposit(self, amount: float) -> None",
+            "BankAccount.withdraw(self, amount: float) -> None",
+            "BankAccount.get_balance(self) -> float",
+        ],
+        "notes": (
+            "Each instance maintains its own in-memory balance. "
+            "Tests create a fresh instance for isolation."
+        ),
+    }
+
+
+@pytest.fixture
+def bank_requirements():
+    return Requirements(
+        summary="A simple BankAccount class.",
+        assumptions=[
+            "Each instance maintains an independent balance.",
+        ],
+        stories=[
+            {
+                "id": "US-1",
+                "story": "Deposit money into an account.",
+                "acceptance_criteria": [
+                    {
+                        "id": "US-1.1",
+                        "text": "Depositing 50 increases the balance by 50.",
+                    }
+                ],
+            },
+            {
+                "id": "US-2",
+                "story": "Withdraw money from an account.",
+                "acceptance_criteria": [
+                    {
+                        "id": "US-2.1",
+                        "text": "Withdrawing 20 decreases the balance by 20.",
+                    }
+                ],
+            },
+            {
+                "id": "US-3",
+                "story": "Check the account balance.",
+                "acceptance_criteria": [
+                    {
+                        "id": "US-3.1",
+                        "text": "A new account reports its initial balance.",
+                    }
+                ],
+            },
+        ],
+    )
+
+
+def test_instance_state_without_reset_is_valid(
+    bank_requirements,
+):
+    payload = bank_account_design()
+
+    llm = FakeLLM([json.dumps(payload)])
+    agent = ArchitectAgent(llm)
+
+    result = agent.run(bank_requirements)
+
+    assert isinstance(result, Design)
+    assert llm.calls == 1
+    assert agent.last_attempts == 1
+
+
+def test_instance_reset_method_is_valid(
+    bank_requirements,
+):
+    payload = bank_account_design()
+
+    payload["interfaces"].append(
+        "BankAccount.reset(self) -> None"
+    )
+
+    llm = FakeLLM([json.dumps(payload)])
+    agent = ArchitectAgent(llm)
+
+    result = agent.run(bank_requirements)
+
+    assert isinstance(result, Design)
+    assert llm.calls == 1
+
+
+@pytest.mark.parametrize(
+    "signature",
+    [
+        "storage.reset() -> None",
+        "Storage.reset(cls) -> None",
+    ],
+)
+def test_shared_state_accepts_valid_reset(
+    requirements, signature
+):
+    payload = valid_design()
+
+    payload["interfaces"][-1] = signature
+
+    llm = FakeLLM([json.dumps(payload)])
+    agent = ArchitectAgent(llm)
+
+    result = agent.run(requirements)
+
+    assert isinstance(result, Design)
+    assert llm.calls == 1
+
+
+def test_shared_state_without_reset_rejected(
+    requirements,
+):
+    payload = valid_design()
+
+    payload["notes"] = "Uses a global dictionary."
+
+    payload["interfaces"] = [
+        interface
+        for interface in payload["interfaces"]
+        if "reset()" not in interface
+    ]
+
+    llm = FakeLLM([
+        json.dumps(payload),
+        json.dumps(payload),
+    ])
+
+    agent = ArchitectAgent(llm)
+
+    with pytest.raises(AgentOutputError):
+        agent.run(requirements)
+
+    assert llm.calls == 2
+
+
+def test_mixed_state_requires_shared_reset(
+    bank_requirements,
+):
+    payload = bank_account_design()
+
+    payload["notes"] += (
+        " A global dictionary stores all accounts."
+    )
+
+    llm = FakeLLM([
+        json.dumps(payload),
+        json.dumps(payload),
+    ])
+
+    agent = ArchitectAgent(llm)
+
+    with pytest.raises(AgentOutputError):
+        agent.run(bank_requirements)
+
+    assert llm.calls == 2
+
+
+def test_instance_reset_cannot_replace_shared_reset(
+    bank_requirements,
+):
+    payload = bank_account_design()
+
+    payload["notes"] += (
+        " A global dictionary stores all accounts."
+    )
+
+    payload["interfaces"].append(
+        "BankAccount.reset(self) -> None"
+    )
+
+    llm = FakeLLM([
+        json.dumps(payload),
+        json.dumps(payload),
+    ])
+
+    agent = ArchitectAgent(llm)
+
+    with pytest.raises(AgentOutputError):
+        agent.run(bank_requirements)
+
+    assert llm.calls == 2
