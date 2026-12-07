@@ -1,19 +1,117 @@
 """Developer agent: design -> source code. In the fix loop it also gets the failed test output.
 Owner: Eda.
 
-TODO(eda, RK-02): refuse a bundle that contains test files or paths outside the design, and
-report which planned files are missing.
+Output checks (RK-02), applied to every answer, first version and fix rounds alike:
+- Test files are refused: anything under a tests/ folder, test_*.py, *_test.py and conftest.py.
+  Tests belong to QA, so the Developer can never add, change or replace a test.
+- Paths outside the design are refused: absolute paths, paths with "..", and files the Architect
+  did not plan. Only the planned non-test files of the design are accepted.
+- Planned non-test files that the answer does not contain are listed as missing.
+Refused and missing files are kept in `last_check` and written into the bundle notes, which the
+orchestrator sends in the code_generated event, so they are visible in the event stream.
+If no file is left after the checks, the step fails with a clear message instead of handing an
+empty bundle to QA and the sandbox.
 """
 from __future__ import annotations
 
-from ..schemas.models import CodeBundle, Design, Requirements, TestRun
-from .base import BaseAgent, as_payload
+from dataclasses import dataclass, field
+from pathlib import PurePosixPath
+
+from ..schemas.models import CodeBundle, Design, Requirements, SourceFile, TestRun
+from .base import AgentOutputError, BaseAgent, as_payload
+
+
+def normalize_path(path: str) -> str:
+    """Same spelling for the design and the answer: forward slashes, no leading "./"."""
+    clean = path.strip().replace("\\", "/")
+    while clean.startswith("./"):
+        clean = clean[2:]
+    return clean
+
+
+def is_test_path(path: str) -> bool:
+    parts = PurePosixPath(normalize_path(path)).parts
+    if not parts:
+        return False
+    name = parts[-1]
+    return (any(part in ("tests", "test") for part in parts[:-1])
+            or (name.startswith("test_") and name.endswith(".py"))
+            or name.endswith("_test.py")
+            or name == "conftest.py")
+
+
+def is_unsafe_path(path: str) -> bool:
+    clean = normalize_path(path)
+    return (not clean or clean.startswith("/") or ":" in clean.split("/")[0]
+            or ".." in PurePosixPath(clean).parts)
+
+
+def planned_code_files(design: Design) -> list[str]:
+    """The files the Developer must write: every planned file that is not a test file."""
+    seen: list[str] = []
+    for plan in design.files:
+        path = normalize_path(plan.path)
+        if not is_test_path(path) and path not in seen:
+            seen.append(path)
+    return seen
+
+
+@dataclass
+class RejectedFile:
+    path: str
+    reason: str
+
+
+@dataclass
+class OutputCheck:
+    accepted: list[str] = field(default_factory=list)
+    rejected: list[RejectedFile] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.rejected and not self.missing
+
+    def summary(self) -> str:
+        """One readable line for the event stream. Empty when nothing was wrong."""
+        parts = []
+        if self.rejected:
+            parts.append("Refused files: " + "; ".join(f"{r.path} ({r.reason})" for r in self.rejected) + ".")
+        if self.missing:
+            parts.append("Planned files missing: " + ", ".join(self.missing) + ".")
+        return " ".join(parts)
+
+
+def check_bundle(bundle: CodeBundle, design: Design) -> tuple[list[SourceFile], OutputCheck]:
+    """Keeps only the planned non-test files of the design. Returns the kept files and the report."""
+    planned = planned_code_files(design)
+    check = OutputCheck()
+    kept: list[SourceFile] = []
+    for f in bundle.files:
+        path = normalize_path(f.path)
+        if is_unsafe_path(f.path):
+            check.rejected.append(RejectedFile(f.path, "unsafe path"))
+        elif is_test_path(path):
+            check.rejected.append(RejectedFile(f.path, "test file, tests belong to QA"))
+        elif path not in planned:
+            check.rejected.append(RejectedFile(f.path, "not in the design"))
+        elif path in check.accepted:
+            check.rejected.append(RejectedFile(f.path, "duplicate, the first copy was kept"))
+        else:
+            check.accepted.append(path)
+            kept.append(SourceFile(path=path, content=f.content))
+    check.missing = [p for p in planned if p not in check.accepted]
+    return kept, check
 
 
 class DeveloperAgent(BaseAgent):
     name = "developer"
     prompt_file = "developer.md"
     output_model = CodeBundle
+
+    def __init__(self, llm):
+        super().__init__(llm)
+        self.last_check: OutputCheck | None = None
 
     def run(self, requirements: Requirements, design: Design,
             previous: CodeBundle | None = None, failed_run: TestRun | None = None) -> CodeBundle:
@@ -26,7 +124,14 @@ class DeveloperAgent(BaseAgent):
                 "pytest_output": failed_run.output[-3000:],
                 "instruction": "Fix the code so that these tests pass. Do not change the tests. Return all code files.",
             }
+        self.last_check = None
         bundle: CodeBundle = self.call(payload)
-        # Code may never live in tests/, so the developer can never edit the QA tests.
-        bundle.files = [f for f in bundle.files if not f.path.replace("\\", "/").startswith("tests/")]
-        return bundle
+        kept, check = check_bundle(bundle, design)
+        self.last_check = check
+        if not kept:
+            raise AgentOutputError(
+                "developer: no usable code file in the answer. " + (check.summary() or "The answer had no files."))
+        notes = bundle.notes
+        if not check.ok:
+            notes = (notes + "\n\n" if notes else "") + "Output check: " + check.summary()
+        return CodeBundle(files=kept, notes=notes)
