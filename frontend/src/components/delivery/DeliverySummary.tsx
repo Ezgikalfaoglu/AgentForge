@@ -19,6 +19,7 @@ interface MetricProps {
     value: string | number
     detail: string
     tone?: 'default' | 'success' | 'warning'
+    compact?: boolean
 }
 
 function MetricCard({
@@ -26,6 +27,7 @@ function MetricCard({
     value,
     detail,
     tone = 'default',
+    compact = false,
 }: MetricProps) {
 
     const colors = {
@@ -40,7 +42,12 @@ function MetricCard({
                 {label}
             </p>
 
-            <p className={`mt-2 break-words text-[25px] font-extrabold ${colors[tone]}`}>
+            <p
+                className={`mt-2 font-extrabold ${compact
+                        ? 'text-[16px] leading-snug'
+                        : 'break-words text-[25px]'
+                    } ${colors[tone]}`}
+            >
                 {value}
             </p>
 
@@ -146,6 +153,7 @@ export function DeliverySummary({
 
             <MetricCard
                 label="Review"
+                compact
                 value={
                     review
                         ? review.verdict === 'approve'
