@@ -549,3 +549,19 @@ def test_missing_reviewer_verdict(delivery_state):
     assert (
         "No reviewer verdict has been recorded."
     ) in limitations(report)
+def test_reviewer_observations_separated(delivery_state):
+    report = to_markdown(delivery_state)
+
+    section = report.split("## Known Limitations", 1)[1]
+
+    assert "### Reviewer observations" in section
+
+    known, observations = section.split(
+        "### Reviewer observations", 1
+    )
+
+    assert "fixed agent responses" in known
+
+    for comment in delivery_state.review.comments:
+        assert comment not in known
+        assert f"- {comment}" in observations
