@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { api } from '../services/api'
 import { useProjectEvents } from '../hooks/useProjectEvents'
+import { ConnectionBadge } from '../components/workspace/ConnectionBadge'
 import { BuildCanopy } from '../components/graph/BuildCanopy'
 import { PageScaffold } from '../components/common/PageScaffold'
 import type { ProjectGraph } from '../types/project'
 
 export default function ProjectWorkspace() {
   const { id } = useParams()
-  const { events, done } = useProjectEvents(id)
+  const { events, done, connection, runLabel } = useProjectEvents(id)
   const [graph, setGraph] = useState<ProjectGraph | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
 
@@ -23,6 +24,7 @@ export default function ProjectWorkspace() {
   return (
     <section className="flex flex-col gap-4">
       <div className="flex items-center justify-between"><h1 className="h1 text-[26px]">Live workspace</h1>
+      <ConnectionBadge connection={connection} runLabel={runLabel} />
         {done && <Link className="btn-primary" to={`/delivery/${id}`}>Open delivery</Link>}</div>
       <div className="grid grid-cols-[280px_1fr_300px] gap-4">
         <aside className="card flex max-h-[600px] flex-col gap-2 overflow-auto p-4"><h2 className="font-extrabold">What’s happening</h2>
