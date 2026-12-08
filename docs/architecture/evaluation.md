@@ -48,3 +48,24 @@ writes easier tests. The hidden reference tests (RK-10) are the comparison that 
 Human-judged: the code quality rubric, two raters, blind to the system. Store ratings in
 `evaluation/results/ratings.csv`. Never fill a number by hand. Report only what the runs produced,
 including results that do not favor AgentForge. Offline demo runs are never evaluation results.
+
+## How a benchmark is run (CA-10)
+
+```bash
+# backend/.env: AGENTFORGE_MODE=live, LLM_API_KEY, LLM_MODEL, LLM_BASE_URL
+python -m evaluation.evaluation_runner                              # 10 requests x 3 runs x 2 systems, quick
+python -m evaluation.evaluation_runner --requests R1 R2 --runs 1    # a small check first
+python -m evaluation.evaluation_runner --mode deep --run-id bench_deep
+```
+
+- Output: `evaluation/results/<run_id>.json` (fields: `docs/api-contracts/api.md`) and the full state of every
+  project in `evaluation/results/<run_id>/states/`. Both are written by the runner; never edit them by hand.
+- Order: request by request, run by run, the team and the baseline back to back. Each project gets a fresh
+  token budget of the same size.
+- A failed project is a row like any other. Rows with `counted: false` (model API unreachable, or cancelled)
+  say nothing about either system: leave them out of every average. Two provider failures in a row stop the run.
+- Stop with Ctrl+C and start the same command again to continue. Continuing with other settings (model, mode,
+  budget, ...) is refused, so one file never mixes settings.
+- Offline mode is refused: the offline answers are a fixed demo, not a measurement.
+- When a request has `evaluation/reference_tests/<id>/INTERFACE.md` (RK-10), that text is added to the request
+  for both systems alike.
