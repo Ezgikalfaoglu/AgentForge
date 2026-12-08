@@ -80,6 +80,13 @@ class LLMError(RuntimeError):
     """The model API could not give an answer. The message is written for the user."""
 
 
+class LLMStopped(LLMError):
+    """The project was cancelled: no further model call is made (CA-03)."""
+
+    def __init__(self):
+        super().__init__("The project was cancelled, so no further model call was made.")
+
+
 class LLMInvalidOutput(LLMError):
     """The model answered, but not with usable JSON (empty, cut off, or refused by the provider's
     JSON check). BaseAgent treats this like any other invalid answer: one retry, then an error."""
@@ -126,6 +133,10 @@ class OpenAICompatibleClient:
         self.name = f"openai-compatible:{model}"
         self.json_mode = True                 # False after the provider refused response_format
         self._plain_once: set[str] = set()    # agents whose next call is sent without response_format
+        self.stopped = False                  # set by stop(): no further request is sent (CA-03)
+
+    def stop(self) -> None:
+        self.stopped = True
 
     # ---- public -----------------------------------------------------------------------------
     def chat(self, agent: str, system: str, user: str) -> LLMResponse:
@@ -146,6 +157,8 @@ class OpenAICompatibleClient:
     def _call(self, system: str, user: str, plain: bool) -> LLMResponse:
         tries, waited, rate_waited = 0, 0.0, 0.0
         while True:
+            if self.stopped:  # cancelled while waiting to retry: do not send the request again
+                raise LLMStopped()
             try:
                 return self._create(system, user, plain)
             except (LLMError, _FormatUnsupported):
@@ -305,6 +318,7 @@ class BudgetedLLM:
         self.used = 0
         self.used_in = 0
         self.used_out = 0
+        self.stopped = False
 
     @property
     def remaining(self) -> int:
@@ -315,7 +329,16 @@ class BudgetedLLM:
         """True from BUDGET_WARNING_RATIO of the budget on (a budget of 0 or less never warns)."""
         return self.budget > 0 and self.used >= self.budget * BUDGET_WARNING_RATIO
 
+    def stop(self) -> None:
+        """Refuse every later call (CA-03, cancel). A request already sent cannot be taken back; the
+        client is told too, so it does not retry one."""
+        self.stopped = True
+        if hasattr(self.inner, "stop"):
+            self.inner.stop()
+
     def chat(self, agent: str, system: str, user: str) -> LLMResponse:
+        if self.stopped:
+            raise LLMStopped()
         if self.used >= self.budget:
             raise BudgetExceeded(self.used, self.budget)
         try:
