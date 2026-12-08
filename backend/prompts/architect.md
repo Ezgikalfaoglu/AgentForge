@@ -27,7 +27,16 @@ Rules:
 - Explicitly describe the application's state management strategy.
 - Distinguish between stateless operations, isolated instance state,
   and shared mutable state.
-
+- In-memory storage does not automatically mean shared mutable state.
+- Explicitly identify the ownership of all mutable data.
+- Use the exact phrase "stateless", "instance-level state",
+  or "shared mutable state" in the design notes.
+- For isolated instance-level state, explicitly state that each
+  test creates a fresh instance and no shared mutable state exists.
+- If the design uses shared mutable state, explicitly include
+  a reset() or reset(cls) signature in the interfaces list.
+- Do not describe isolated instance-level state as shared storage.
+- Do not omit the state management strategy from the notes.
 - Stateless applications:
   - No reset() function is required.
 
@@ -56,6 +65,10 @@ Examples:
   include storage.reset() -> None.
 - Class-level shared mutable storage:
   include Storage.reset(cls) -> None.
+  - Library class with its own book collection:
+  isolated instance-level state; each test creates a fresh Library.
+- Library module with a global book dictionary:
+  shared mutable state; include library.reset() -> None.
 
 4. Interfaces
 - Write each interface as an exact function signature or endpoint.

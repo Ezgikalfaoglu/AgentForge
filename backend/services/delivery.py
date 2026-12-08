@@ -318,12 +318,6 @@ def _known_limitations(state: ProjectState) -> list[str]:
         if state.review.verdict == "changes_requested":
             limitations.append("The reviewer requested changes.")
 
-        # Reviewer observations can remain relevant
-        # even when the verdict is approve.
-        limitations.extend(
-            f"Reviewer observation: {comment}" for comment in state.review.comments
-        )
-
         limitations.extend(f"Security: {note}" for note in state.review.security_notes)
 
     else:
@@ -337,14 +331,26 @@ def _known_limitations(state: ProjectState) -> list[str]:
 
     if not limitations:
         limitations.append(
-            "No additional limitations were recorded "
-            "in the current project state. "
-            "This does not guarantee defect-free code."
-        )
+                "No additional limitations were recorded "
+                "in the current project state. "
+                "This does not guarantee defect-free code."
+            )
 
     lines.extend(f"- {limitation}" for limitation in limitations)
 
     lines.append("")
+
+    if state.review and state.review.comments:
+        lines.extend(
+            [
+                "### Reviewer observations",
+                "",
+            ]
+        )
+
+        lines.extend(f"- {comment}" for comment in state.review.comments)
+
+        lines.append("")
 
     return lines
 
