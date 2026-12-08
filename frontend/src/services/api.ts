@@ -21,7 +21,7 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000): Pro
 }
 
 export interface ProjectSummary {
-  session: ProjectSession; requirements: Requirements | null; design: Design | null; executions: AgentExecution[]; fix_rounds: number
+  session: ProjectSession; requirements: Requirements | null; design: Design | null; executions: AgentExecution[]; fix_rounds: number; token_budget: number
   counts: { stories: number; files: number; tests: number; runs: number }
 }
 
