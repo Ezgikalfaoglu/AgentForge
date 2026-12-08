@@ -95,3 +95,113 @@ def test_export_package_not_built_yet_is_501(api):
     r = client.get(f"/api/projects/{sid}/export?format=package")
     assert r.status_code == 501
     assert "AF-07" in r.json()["detail"]
+
+
+# ---- Remaining routes: success, 409, 404, 501 (FS-09) ----------------------------------------------
+SHORT = "too short"
+TODO = "Build a to-do list REST API with add, list and delete."
+
+
+def _empty_project(sid: str) -> str:
+    """Saves a project that never ran: no code, no review yet. Used for the 409 answers."""
+    from backend.core.state import ProjectState
+    from backend.database import Database
+    from backend.schemas.models import ProjectRequest, ProjectSession
+
+    state = ProjectState(session=ProjectSession(id=sid, title="empty", request=ProjectRequest(description=TODO)))
+    Database(get_settings().db_path).save(state)
+    return sid
+
+
+@pytest.mark.parametrize("description", [SHORT, "x" * 1501])
+def test_start_project_rejects_bad_length(api, description):
+    client, _ = api
+    assert client.post("/api/projects", json={"description": description}).status_code == 422
+
+
+def test_history_lists_the_project(api):
+    client, sid = api
+    r = client.get("/api/projects/history")
+    assert r.status_code == 200
+    assert sid in [row["id"] for row in r.json()]
+
+
+def test_project_summary_has_contract_fields(api):
+    client, sid = api
+    body = client.get(f"/api/projects/{sid}").json()
+    assert set(body) >= {"session", "requirements", "design", "executions", "fix_rounds", "counts"}
+    assert set(body["counts"]) == {"stories", "files", "tests", "runs"}
+    assert body["session"]["status"] == "completed"
+
+
+def test_events_replay_from_start_to_end(api):
+    client, sid = api
+    r = client.get(f"/api/projects/{sid}/events")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/event-stream")
+    assert r.text.index("event: project_started") < r.text.index("event: project_completed")
+
+
+def test_graph_edges_only_link_existing_nodes(api):
+    client, sid = api
+    graph = client.get(f"/api/projects/{sid}/graph").json()
+    ids = {n["id"] for n in graph["nodes"]}
+    assert ids
+    for e in graph["edges"]:
+        assert e["source"] in ids and e["target"] in ids
+
+
+def test_tests_traceability_and_review(api):
+    client, sid = api
+    tests = client.get(f"/api/projects/{sid}/tests").json()
+    assert set(tests) == {"runs", "fix_rounds", "stop_reason"} and tests["runs"]
+    trace = client.get(f"/api/projects/{sid}/traceability")
+    assert trace.status_code == 200 and trace.json()
+    assert client.get(f"/api/projects/{sid}/review").json()["verdict"] in ("approve", "changes_requested")
+
+
+@pytest.mark.parametrize("path", ["code", "review"])
+def test_not_ready_yet_is_409(api, path):
+    client, _ = api
+    sid = _empty_project("pj_empty409")
+    r = client.get(f"/api/projects/{sid}/{path}")
+    assert r.status_code == 409
+    assert "not ready" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("path", ["", "/graph", "/code", "/tests", "/traceability", "/review", "/export", "/events"])
+def test_unknown_project_is_404_everywhere(api, path):
+    client, _ = api
+    assert client.get(f"/api/projects/pj_missing{path}").status_code == 404
+
+
+def test_cancel_unknown_project_is_404(api):
+    client, _ = api
+    assert client.post("/api/projects/pj_missing/cancel").status_code == 404
+
+
+def test_cancel_finished_project_is_409(api):
+    client, sid = api
+    r = client.post(f"/api/projects/{sid}/cancel")
+    assert r.status_code == 409
+    assert "already completed" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("method, path, task", [
+    ("post", "/api/benchmark", "CA-10"),
+    ("get", "/api/benchmark/run1/results", "CA-10"),
+    ("patch", "/api/projects/{sid}", "AF-03"),   # update when Melike finishes AF-03
+])
+def test_not_built_yet_is_501_with_owner(api, method, path, task):
+    client, sid = api
+    kwargs = {"json": {"title": "New title"}} if method == "patch" else {}
+    r = getattr(client, method)(path.format(sid=sid), **kwargs)
+    assert r.status_code == 501
+    assert task in r.json()["detail"]
+
+
+def test_benchmark_requests_are_listed(api):
+    client, _ = api
+    r = client.get("/api/benchmark/requests")
+    assert r.status_code == 200
+    assert [x["id"] for x in r.json()][:2] == ["R1", "R2"]

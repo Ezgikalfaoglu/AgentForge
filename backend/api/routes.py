@@ -15,7 +15,7 @@ from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 from ..config import get_settings
 from ..core.events import bus
 from ..core.llm import BudgetedLLM, make_llm
-from ..core.orchestrator import Orchestrator
+from ..core.orchestrator import Orchestrator, request_cancel
 from ..core.state import ProjectState
 from ..database import Database
 from ..schemas.models import ProjectRequest, ProjectSession
@@ -144,9 +144,12 @@ def project_review(session_id: str):
     return st.review
 
 
-@router.post("/projects/{session_id}/cancel")
+@router.post("/projects/{session_id}/cancel", status_code=202)
 def cancel_project(session_id: str):
-    raise HTTPException(501, "Cancel is not implemented yet (owner: Berfin, task CA-03)")
+    st = get_state(session_id)  # 404 for an unknown id
+    if not request_cancel(session_id):
+        raise HTTPException(409, f"Project is already {st.session.status}; nothing to cancel")
+    return {"id": session_id, "status": "cancelling"}
 
 
 @router.patch("/projects/{session_id}")
