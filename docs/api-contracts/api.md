@@ -20,8 +20,8 @@ Models: `backend/schemas/models.py` (Python) = `frontend/src/types/project.ts` (
 | DELETE | `/projects/{id}` | `501` until AF-04 | Melike |
 | GET | `/projects/{id}/export?format=json\|markdown\|package` | file text; package is a ZIP download, `501` until AF-07; `422` for any other format | Melike |
 | GET | `/benchmark/requests` | evaluation requests | ready |
-| POST | `/benchmark` | `501` until CA-10 | Berfin |
-| GET | `/benchmark/{id}/results` | `501` until CA-10 / RK-09 | Berfin, Eda |
+| POST | `/benchmark` | `501` until the route calls `start_benchmark` (CA-10, below) | Nisa |
+| GET | `/benchmark/{id}/results` | `501` until the route calls `load_results` (CA-10, below) | Nisa |
 
 Errors: `{detail: string}` with 404 (unknown id), 409 (not ready), 422 (bad input), 501 (owner + task id).
 The UI must show these messages; never hide a 501 behind a fake success.
@@ -74,3 +74,67 @@ What happens after `True`:
 - The interrupted step is listed in `executions` with status `failed` and the error
   `Cancelled by the user before this step finished.` (no new status value, so no contract change).
 - It is safe to call more than once and from any thread. The call returns immediately; the status changes a moment later.
+
+## Benchmark (CA-10)
+
+The runner is ready in `backend/benchmark/runner.py`; the routes only have to call it:
+
+```python
+from ..benchmark import runner
+
+@router.post("/benchmark", status_code=202)
+async def start_benchmark(body: dict | None = None):          # must be async: it starts a background task
+    body = body or {}
+    run_id = body.get("run_id") or "bench_" + uuid4().hex[:8]
+    try:
+        runner.start_benchmark(run_id, body.get("request_ids"), body.get("mode", "quick"),
+                               runs=int(body.get("runs", runner.RUNS_PER_REQUEST)))
+    except runner.BenchmarkError as exc:
+        raise HTTPException(409 if "already running" in str(exc) else 422, str(exc))
+    return {"id": run_id}
+
+@router.get("/benchmark/{run_id}/results")
+def benchmark_results(run_id: str):
+    try:
+        data = runner.load_results(run_id)
+    except runner.BenchmarkError as exc:
+        raise HTTPException(422, str(exc))
+    if data is None:
+        raise HTTPException(404, "Benchmark run not found")
+    return data
+
+@router.post("/benchmark/{run_id}/cancel", status_code=202)   # optional
+def cancel_benchmark(run_id: str):
+    if not runner.cancel_benchmark(run_id):
+        raise HTTPException(409, "This benchmark is not running")
+    return {"id": run_id, "status": "cancelling"}
+```
+
+`start_benchmark` refuses before anything runs (`BenchmarkError`, message for the user): offline mode
+(results must come from live runs), unknown request ids, a bad run id, a run that is already running.
+Starting an id that already has a result file continues it; it is refused if the settings changed.
+
+`GET /benchmark/{id}/results` returns the result file as it is, also while the run is going on (it is
+rewritten after every project, so polling it shows progress):
+
+| Field | Meaning |
+|---|---|
+| `run` | `BenchmarkRun`: `id`, `request_ids`, `mode`, `status` (`running`, `completed`, `failed`, `cancelled`), `created_at` |
+| `settings` | `live`, `model`, `base_url`, `mode`, `token_budget`, `max_fix_rounds`, `max_output_tokens`, `reasoning_effort`, `llm_timeout_seconds`, `test_timeout_seconds`, `runs_per_request`, `systems`, `python`, `commit`. Never the API key |
+| `planned` | number of projects this run will have when it is complete |
+| `results` | one row per project, see below |
+| `counts` | per system: `rows`, `counted`, `completed`, `failed`, `not_counted` |
+| `stopped_because` | text when the run stopped early, else `null` |
+| `finished_at` | `null` while running |
+
+Each row is a `BenchmarkResult` (`run_id`, `request_id`, `system`, `metrics`) plus:
+
+| Field | Meaning |
+|---|---|
+| `run` | 1 … runs per request |
+| `status` | `completed`, `failed`, `cancelled`, or `provider_error` (the model API could not be used) |
+| `counted` | `false` for `cancelled` and `provider_error`: leave these rows out of every average. They are run again when the benchmark is continued |
+| `error`, `stop_reason` | from the project session |
+| `session_id`, `tokens`, `seconds`, `started_at`, `finished_at` | the full state is in `evaluation/results/<run_id>/states/<session_id>.json` |
+
+`metrics` comes from `benchmark/metrics.py` (`measure`): a value is `null` when it was not measured, never a guess.
