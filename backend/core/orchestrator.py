@@ -30,11 +30,19 @@ Budget rules (CA-07):
 - When the budget is used up the project stops as "failed" with reason "budget": the message says
   how many tokens were used, and no further model call is made.
 
-TODO(berfin, CA-03): cancellation (POST /cancel) between steps.
+Cancel rules (CA-03): request_cancel(session_id) or Orchestrator.cancel() stops a project.
+- The step that is running is given up at once and its result is dropped; no further step starts and
+  no further model call is made (the LLM wrapper refuses calls after a cancel, also a retry).
+- The project ends as "cancelled" with a project_cancelled event; everything finished before the
+  cancel stays in the state and is saved. A request that was already on its way to the model cannot
+  be taken back; its answer is ignored and its tokens are not counted.
+- A cancel that arrives after the project has ended changes nothing and returns False.
 """
 from __future__ import annotations
 
 import asyncio
+import threading
+import weakref
 from typing import Callable
 
 from ..agents.analyst import AnalystAgent
@@ -58,6 +66,27 @@ class StepTimeout(RuntimeError):
     """A step did not finish inside its time limit."""
 
 
+class Cancelled(Exception):
+    """The user cancelled the project (CA-03)."""
+
+
+CANCEL_MESSAGE = "Cancelled by the user."
+CANCELLED_STEP_MESSAGE = "Cancelled by the user before this step finished."
+
+# Orchestrators that can still be cancelled, by session id. Weak: one that is never run just disappears.
+_active: "weakref.WeakValueDictionary[str, Orchestrator]" = weakref.WeakValueDictionary()
+
+
+def request_cancel(session_id: str) -> bool:
+    """Asks the running project with this id to stop. For the API route (POST /projects/{id}/cancel).
+
+    Returns True when the project was running (or about to run) and will now end as "cancelled",
+    False when there is nothing to cancel: unknown id, or the project has already ended.
+    Safe to call from any thread and more than once."""
+    orch = _active.get(session_id)
+    return orch.cancel() if orch is not None else False
+
+
 class Orchestrator:
     system = "multi_agent"       # benchmark label; the single-agent baseline overrides it
     tests_run_by = "qa"          # agent name recorded on test-run steps
@@ -72,7 +101,53 @@ class Orchestrator:
         self._save_fn = save or (lambda s: None)
         self._budget_warned = False
         self._secrets = known_secrets(settings)
+        self._cancel_requested = threading.Event()  # set from any thread
+        self._cancel_wake = asyncio.Event()         # wakes the step that is waiting, on the event loop
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._ended = False
         self._make_agents(llm)
+        _active[state.session.id] = self
+
+    # ---- cancel (CA-03) -----------------------------------------------------------------
+    @property
+    def cancel_requested(self) -> bool:
+        return self._cancel_requested.is_set()
+
+    def cancel(self) -> bool:
+        """Stops the project. True if it will now end as cancelled, False if it has already ended."""
+        if self._ended:
+            return False
+        self._cancel_requested.set()
+        self.llm.stop()
+        loop = self._loop
+        if loop is not None and not loop.is_closed():
+            loop.call_soon_threadsafe(self._cancel_wake.set)
+        return True
+
+    def _stop_if_cancelled(self) -> None:
+        if self.cancel_requested:
+            raise Cancelled()
+
+    async def _work(self, fn, args, limit: float):
+        """Runs fn in a worker thread and waits for the first of: its result, the time limit, a cancel.
+        The thread cannot be killed, but its result is dropped after a timeout or a cancel: only the
+        orchestrator writes to the state, so a late answer can never change an ended project."""
+        work = asyncio.ensure_future(asyncio.to_thread(fn, *args))
+        wake = asyncio.ensure_future(self._cancel_wake.wait())
+        try:
+            done, _ = await asyncio.wait({work, wake}, timeout=limit, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            wake.cancel()
+        if work in done:
+            if work.exception() is None:
+                return work.result()
+            if self.cancel_requested:  # the step failed because the cancel closed the model client
+                raise Cancelled()
+            raise work.exception()
+        work.cancel()
+        if self.cancel_requested:
+            raise Cancelled()
+        raise asyncio.TimeoutError
 
     def _make_agents(self, llm: BudgetedLLM) -> None:
         self.analyst = AnalystAgent(llm)
@@ -104,6 +179,7 @@ class Orchestrator:
                    received: dict | None = None):
         """Runs one step. `received` describes the input of a step that is not a model call (a test
         run); for agent steps the input is the payload the agent sent to the model."""
+        self._stop_if_cancelled()  # a cancelled project starts no further step
         limit = self.agent_timeout() if timeout is None else timeout
         if owner is not None:
             owner.last_input = None
@@ -112,9 +188,7 @@ class Orchestrator:
         self.emit("agent_started", agent, "running", [x.id], task=task)
         before_in, before_out = self.llm.used_in, self.llm.used_out
         try:
-            # The worker thread cannot be killed, but its result is dropped after a timeout: only the
-            # orchestrator writes to the state, so a late answer can never change a failed project.
-            result = await asyncio.wait_for(asyncio.to_thread(fn, *args), timeout=limit)
+            result = await self._work(fn, args, limit)
             x.status = "done"
             x.output = preview(result, self._secrets)
             return result
@@ -122,6 +196,9 @@ class Orchestrator:
             x.status = "failed"
             x.error = f"{agent} did not finish \"{task}\" within {limit:g} seconds."
             raise StepTimeout(x.error) from None
+        except Cancelled:
+            x.status, x.error = "failed", CANCELLED_STEP_MESSAGE
+            raise
         except Exception as exc:
             x.status, x.error = "failed", str(exc)
             raise
@@ -153,16 +230,22 @@ class Orchestrator:
     # ---- pipeline -----------------------------------------------------------------------
     async def run(self) -> ProjectState:
         st = self.state
+        self._loop = asyncio.get_running_loop()
+        if self.cancel_requested:  # cancelled between "queued" and the first step
+            self._cancel_wake.set()
         st.session.status = "running"
         self.emit("project_started", "orchestrator", "running", description=st.session.request.description,
                   mode=st.session.request.mode, run_label=st.session.run_label, system=self.system)
         try:
             self.save(st)
             await self._pipeline()
+            self._stop_if_cancelled()  # a cancel that was accepted always ends the project as cancelled
             st.session.status = "completed"
             self.emit("package_ready", "orchestrator", "done", [f.path for f in st.code.files])
             self.emit("project_completed", "orchestrator", "done", tests_ok=bool(st.last_run and st.last_run.ok),
                       verdict=st.review.verdict if st.review else None)
+        except Cancelled:
+            self._cancelled()
         except BudgetExceeded as exc:
             st.session.stop_reason = "Token budget used up."
             self._fail(str(exc), reason="budget", used=exc.used, budget=exc.budget)
@@ -176,7 +259,19 @@ class Orchestrator:
             except Exception as exc:  # noqa: BLE001 - a broken database must not hide the run's outcome
                 if st.session.status != "failed":
                     self._fail(f"Could not save the project: {type(exc).__name__}: {exc}", reason="save")
+            self._ended = True
+            if _active.get(st.session.id) is self:
+                del _active[st.session.id]
         return st
+
+    def _cancelled(self) -> None:
+        st = self.state
+        st.session.status, st.session.stop_reason = "cancelled", CANCEL_MESSAGE
+        stopped = next((x for x in reversed(st.executions) if x.error == CANCELLED_STEP_MESSAGE), None)
+        self.emit("project_cancelled", "orchestrator", "warning", [stopped.id] if stopped else [],
+                  note=CANCEL_MESSAGE, interrupted_agent=stopped.agent if stopped else None,
+                  interrupted_task=stopped.task if stopped else None,
+                  completed_steps=sum(1 for x in st.executions if x.status == "done"))
 
     async def _pipeline(self) -> None:
         await self._requirements()
