@@ -6,15 +6,16 @@ Contract: docs/api-contracts/api.md. Routes that depend on unfinished modules an
 from __future__ import annotations
 
 import asyncio
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import PlainTextResponse, StreamingResponse
+from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 
 from ..config import get_settings
 from ..core.events import bus
 from ..core.llm import BudgetedLLM, make_llm
-from ..core.orchestrator import Orchestrator
+from ..core.orchestrator import Orchestrator, request_cancel
 from ..core.state import ProjectState
 from ..database import Database
 from ..schemas.models import ProjectRequest, ProjectSession
@@ -115,7 +116,12 @@ def project_code(session_id: str, version: int | None = None):
     st = get_state(session_id)
     if not st.code:
         raise HTTPException(409, "Code is not ready yet")
-    bundle = st.code if version is None else st.code_history[version - 1]
+    if version is None:
+        bundle = st.code
+    elif 1 <= version <= len(st.code_history):
+        bundle = st.code_history[version - 1]
+    else:
+        raise HTTPException(404, f"Code version {version} does not exist; this project has {len(st.code_history)}")
     return {"versions": len(st.code_history), "code": bundle, "tests": st.tests}
 
 
@@ -138,9 +144,12 @@ def project_review(session_id: str):
     return st.review
 
 
-@router.post("/projects/{session_id}/cancel")
+@router.post("/projects/{session_id}/cancel", status_code=202)
 def cancel_project(session_id: str):
-    raise HTTPException(501, "Cancel is not implemented yet (owner: Berfin, task CA-03)")
+    st = get_state(session_id)  # 404 for an unknown id
+    if not request_cancel(session_id):
+        raise HTTPException(409, f"Project is already {st.session.status}; nothing to cancel")
+    return {"id": session_id, "status": "cancelling"}
 
 
 @router.patch("/projects/{session_id}")
@@ -165,16 +174,19 @@ def delete_project(session_id: str):
 
 
 @router.get("/projects/{session_id}/export")
-def export_project(session_id: str, format: str = "json"):
+def export_project(session_id: str, format: Literal["json", "markdown", "package"] = "json"):
+    # Any other format is rejected by FastAPI with 422 before this function runs.
     st = get_state(session_id)
     if format == "json":
         return PlainTextResponse(export.export_json(st), media_type="application/json")
     if format == "markdown":
         return PlainTextResponse(export.export_markdown(st), media_type="text/markdown")
     try:
-        export.export_package(st)
+        package = export.export_package(st)
     except NotImplementedError as exc:
         not_ready(exc)
+    return Response(package, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{session_id}.zip"'})
 
 
 @router.post("/benchmark")

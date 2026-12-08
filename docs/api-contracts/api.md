@@ -11,14 +11,14 @@ Models: `backend/schemas/models.py` (Python) = `frontend/src/types/project.ts` (
 | GET | `/projects/{id}` | `{session, requirements, design, executions, fix_rounds, counts}` | ready |
 | GET | `/projects/{id}/events` | Server-Sent Events, replays past events first | ready |
 | GET | `/projects/{id}/graph` | `ProjectGraph` built from the state | ready (modes: RK-08) |
-| GET | `/projects/{id}/code?version=` | `{versions, code, tests}`; `409` until code exists | ready |
+| GET | `/projects/{id}/code?version=` | `{versions, code, tests}`; `409` until code exists; `404` for a version that does not exist | ready |
 | GET | `/projects/{id}/tests` | `{runs, fix_rounds, stop_reason}` | ready |
 | GET | `/projects/{id}/traceability` | `StoryTrace[]` | ready (warnings: RK-06) |
 | GET | `/projects/{id}/review` | `Review`, `409` until ready | ready |
-| POST | `/projects/{id}/cancel` | `501` until FS-09 connects it to `request_cancel` (CA-03, below) | Nisa |
+| POST | `/projects/{id}/cancel` | `202 {id, status: "cancelling"}`; `409` when the project already ended (CA-03, below) | ready |
 | PATCH | `/projects/{id}` | body `{title?, favorite?}`, `501` until AF-03 | Melike |
 | DELETE | `/projects/{id}` | `501` until AF-04 | Melike |
-| GET | `/projects/{id}/export?format=json\|markdown\|package` | file text; package `501` until AF-07 | Melike |
+| GET | `/projects/{id}/export?format=json\|markdown\|package` | file text; package is a ZIP download, `501` until AF-07; `422` for any other format | Melike |
 | GET | `/benchmark/requests` | evaluation requests | ready |
 | POST | `/benchmark` | `501` until the route calls `start_benchmark` (CA-10, below) | Nisa |
 | GET | `/benchmark/{id}/results` | `501` until the route calls `load_results` (CA-10, below) | Nisa |
