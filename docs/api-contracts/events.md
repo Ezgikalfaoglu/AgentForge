@@ -24,7 +24,7 @@
 | traceability_updated | qa | story ids | stories (id → status) |
 | review_completed | reviewer | | verdict, comments, security_notes |
 | package_ready | orchestrator | code file paths | |
-| project_completed / project_failed / project_cancelled | orchestrator | failed execution id (failed only) | tests_ok, verdict / error, reason (`budget`, `timeout`, `error`, `save`), failed_agent, used + budget (reason `budget`) |
+| project_completed / project_failed / project_cancelled | orchestrator | failed execution id (failed only); interrupted execution id (cancelled, if a step was running) | tests_ok, verdict / error, reason (`budget`, `timeout`, `error`, `save`), failed_agent, used + budget (reason `budget`) / note, interrupted_agent, interrupted_task (both `null` when cancelled between steps), completed_steps |
 | budget_warning | orchestrator | execution id that crossed the line | used, budget, remaining, percent, note. Sent once per project at 80% of the token budget |
 
 Rules: events are published only when a real step finishes (no timers). The UI rebuilds the graph from

@@ -15,7 +15,7 @@ Models: `backend/schemas/models.py` (Python) = `frontend/src/types/project.ts` (
 | GET | `/projects/{id}/tests` | `{runs, fix_rounds, stop_reason}` | ready |
 | GET | `/projects/{id}/traceability` | `StoryTrace[]` | ready (warnings: RK-06) |
 | GET | `/projects/{id}/review` | `Review`, `409` until ready | ready |
-| POST | `/projects/{id}/cancel` | `501` until CA-03 | Berfin |
+| POST | `/projects/{id}/cancel` | `501` until FS-09 connects it to `request_cancel` (CA-03, below) | Nisa |
 | PATCH | `/projects/{id}` | body `{title?, favorite?}`, `501` until AF-03 | Melike |
 | DELETE | `/projects/{id}` | `501` until AF-04 | Melike |
 | GET | `/projects/{id}/export?format=json\|markdown\|package` | file text; package `501` until AF-07 | Melike |
@@ -43,3 +43,34 @@ Both are previews, not full copies (`backend/core/preview.py`):
 - projects saved before CA-08 have `null` in both fields
 
 The full code, tests and test output stay in their own routes (`/code`, `/tests`); the previews are only for display.
+
+## Cancel (CA-03)
+
+The core part is ready: `backend/core/orchestrator.py` has `request_cancel(session_id) -> bool`.
+The route only has to call it (FS-09):
+
+```python
+from ..core.orchestrator import request_cancel
+
+@router.post("/projects/{session_id}/cancel", status_code=202)
+def cancel_project(session_id: str):
+    st = get_state(session_id)                      # 404 for an unknown id
+    if not request_cancel(session_id):
+        raise HTTPException(409, f"Project is already {st.session.status}; nothing to cancel")
+    return {"id": session_id, "status": "cancelling"}
+```
+
+| `request_cancel` returns | When | Suggested answer |
+|---|---|---|
+| `True` | the project was queued or running; it now ends as `cancelled` | `202` |
+| `False` | unknown id, or the project already ended (completed, failed, cancelled) | `404` / `409` |
+
+What happens after `True`:
+
+- The running step is given up at once (its result is dropped), no further step starts and no further model call is made.
+- `session.status` becomes `cancelled`, `session.stop_reason` is `Cancelled by the user.`, `session.error` stays empty.
+- A `project_cancelled` event is published (see `events.md`); it is a final event, so the event stream ends.
+- Everything finished before the cancel (stories, design, code, test runs) stays and is saved.
+- The interrupted step is listed in `executions` with status `failed` and the error
+  `Cancelled by the user before this step finished.` (no new status value, so no contract change).
+- It is safe to call more than once and from any thread. The call returns immediately; the status changes a moment later.

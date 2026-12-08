@@ -30,6 +30,14 @@ Rules:
 - For web APIs, use FastAPI and Pydantic only.
 - Do not introduce unsupported frameworks such as Flask or Django.
 - Acceptance criteria must have deterministic and reproducible expected results.
+- Before returning the final JSON, independently verify every numerical expected result.
+- Recalculate all arithmetic examples, including totals, scores, counts, percentages and balances.
+- For rule-based scoring, evaluate each rule separately and count the satisfied rules correctly.
+- Ensure that the expected results are consistent with the assumptions and business rules.
+- Ensure that acceptance criteria do not contradict one another.
+- Verify that every error condition matches the stated validation rules.
+- Correct any inconsistent or mathematically incorrect expected result before returning the JSON.
+- Perform these checks internally without adding explanations outside the required JSON object.
 - Every behavior introduced in the assumptions must be covered by at least one acceptance criterion.
 - For simulated failures, define explicit input conditions instead of random behavior.
 - Never plan hardcoded JWT secrets, signing keys, API keys, passwords or default credentials.
