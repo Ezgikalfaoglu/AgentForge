@@ -35,7 +35,10 @@ export default function ProjectWorkspace() {
           {request && <p className="text-[17px] font-bold">{request}</p>}
           <ConnectionBadge connection={connection} runLabel={runLabel} />
         </div>
-        {done && <Link className="btn-primary" to={`/delivery/${id}`}>Open delivery</Link>}
+        <div className="flex gap-2">
+          <Link className="btn-secondary" to={`/observatory/${id}`}>Agent observatory</Link>
+          {done && <Link className="btn-primary" to={`/delivery/${id}`}>Open delivery</Link>}
+        </div>
       </header>
       <StepProgress steps={steps} />
       <div className="grid grid-cols-[280px_1fr_300px] gap-4">

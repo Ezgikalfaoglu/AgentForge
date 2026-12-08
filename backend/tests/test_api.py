@@ -129,8 +129,9 @@ def test_history_lists_the_project(api):
 def test_project_summary_has_contract_fields(api):
     client, sid = api
     body = client.get(f"/api/projects/{sid}").json()
-    assert set(body) >= {"session", "requirements", "design", "executions", "fix_rounds", "counts"}
+    assert set(body) >= {"session", "requirements", "design", "executions", "fix_rounds", "token_budget", "counts"}
     assert set(body["counts"]) == {"stories", "files", "tests", "runs"}
+    assert body["token_budget"] == get_settings().token_budget(body["session"]["request"]["mode"])
     assert body["session"]["status"] == "completed"
 
 

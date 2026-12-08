@@ -74,6 +74,7 @@ def get_project(session_id: str):
     st = get_state(session_id)
     return {"session": st.session, "requirements": st.requirements, "design": st.design,
             "executions": st.executions, "fix_rounds": st.fix_rounds,
+            "token_budget": get_settings().token_budget(st.session.request.mode),
             "counts": {"stories": len(st.requirements.stories) if st.requirements else 0,
                        "files": len(st.code.files) if st.code else 0,
                        "tests": len(st.tests.coverage) if st.tests else 0,

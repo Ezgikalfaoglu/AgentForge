@@ -8,7 +8,7 @@ Models: `backend/schemas/models.py` (Python) = `frontend/src/types/project.ts` (
 | GET | `/health` | `{status, mode, llm_configured}` | ready |
 | POST | `/projects` | body `ProjectRequest` → `202 {id, run_label}` | ready |
 | GET | `/projects/history?q=&status=&favorite=` | project rows | ready (search: AF-02) |
-| GET | `/projects/{id}` | `{session, requirements, design, executions, fix_rounds, counts}` | ready |
+| GET | `/projects/{id}` | `{session, requirements, design, executions, fix_rounds, token_budget, counts}`. `token_budget` is the token limit for the project's mode (Quick or Deep, from `.env`) | ready |
 | GET | `/projects/{id}/events` | Server-Sent Events, replays past events first | ready |
 | GET | `/projects/{id}/graph` | `ProjectGraph` built from the state | ready (modes: RK-08) |
 | GET | `/projects/{id}/code?version=` | `{versions, code, tests}`; `409` until code exists; `404` for a version that does not exist | ready |

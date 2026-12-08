@@ -28,6 +28,7 @@ export default function App() {
         <Route path="/delivery/:id" element={<DeliveryStudio />} />
         <Route path="/library" element={<ProjectLibrary />} />
         <Route path="/observatory" element={<AgentObservatory />} />
+        <Route path="/observatory/:id" element={<AgentObservatory />} />
         <Route path="/benchmark" element={<BenchmarkLab />} />
         <Route path="/settings" element={<Settings />} />
       </Route>
