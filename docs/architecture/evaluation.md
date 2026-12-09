@@ -8,7 +8,7 @@ Results go to `evaluation/results/<run_id>.json`.
 |---|---|---|
 | Final pass rate | passed / all of its own tests in the last run | Eda (implemented) |
 | First-run pass rate | passed / all tests before any fix round | Eda (implemented) |
-| Reference tests passed | hidden tests in `evaluation/reference_tests/` that neither system saw | Eda (RK-10) |
+| Reference tests passed | hidden tests in `evaluation/reference_tests/` that neither system saw | Eda (implemented, RK-10) |
 | Criteria coverage | acceptance criteria with at least one test / all criteria | Eda (implemented; baseline: human mapping, RK-09) |
 | Criteria passed | criteria whose tests all passed / all criteria | Eda (implemented) |
 | Fix rounds | rounds used before passing or stopping | Eda (implemented) |
@@ -58,6 +58,7 @@ and the report always says how many values an average is based on.
 | `tokens_used` | input + output tokens over all model calls of the project | no tokens were counted |
 | `execution_seconds` | last update − start of the project, in seconds | the project did not finish (cancelled, running) |
 | `review_approved` | 1 if the Reviewer's verdict is `approve`, else 0 | no review (always for the baseline) |
+| `reference_pass_rate` | passed / all hidden reference tests, run against the project's last code without its own tests | the request has no reference tests; a counted project without code scores 0 |
 | `code_quality_rating` | mean of all rubric scores (raters × correctness, readability, safety) of the project | nobody rated it |
 
 A test run in which nothing could run (collection error, import error, time limit) counts as 1 error, so its
@@ -127,3 +128,27 @@ python -m evaluation.evaluation_runner --mode deep --run-id bench_deep
 - Offline mode is refused: the offline answers are a fixed demo, not a measurement.
 - When a request has `evaluation/reference_tests/<id>/INTERFACE.md` (RK-10), that text is added to the request
   for both systems alike.
+
+## Hidden reference tests and the summary table (RK-10)
+
+`evaluation/reference_tests/<id>/` holds, for every request:
+
+- `INTERFACE.md`: the file, function and endpoint names the code must use. The runner adds this text to the
+  request for both systems alike, so the hidden tests can import the code. It only fixes names, inputs,
+  outputs and error types; it does not show any test.
+- `test_reference_<id>.py`: the hidden tests (8–22 per request, 122 in total). They check only what the request
+  and the interface say. Neither system ever sees them.
+- `solution/`: a short sample solution, used only by `backend/tests/test_reference.py` to prove that every
+  reference test can be passed. It never reaches either system or the sandbox of a benchmark project.
+
+After the benchmark, one command builds the tables:
+
+```bash
+python -m backend.benchmark.summary bench_quick
+```
+
+It runs the reference tests against the last code of every counted project (the project's own tests are left
+out), keeps each reference run in `evaluation/results/<run_id>/reference/`, and writes
+`evaluation/results/<run_id>_projects.csv` (one row per project, every metric) and
+`evaluation/results/summary.csv` (metric × system: `n`, `missing`, `mean`, `min`, `max`). Running it again
+gives the same table; `--rerun` runs the reference tests again. Offline demo results are refused.

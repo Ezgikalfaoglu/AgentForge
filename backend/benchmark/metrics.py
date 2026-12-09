@@ -18,8 +18,11 @@ Human ratings (RK-09): evaluation/results/ratings.csv, read by `load_ratings()`;
 a whole number from 1 to 5. `code_quality_rating()` is the mean of all scores of one project, or
 None when nobody rated it.
 
-TODO(eda, RK-10): hidden reference tests per request (evaluation/reference_tests/) so both systems
-are also judged by tests they did not write.
+Hidden reference tests (RK-10): evaluation/reference_tests/<request id>/test_*.py, written by the
+team before the benchmark and never shown to either system. `run_reference_tests()` runs them in the
+same sandbox against the code a project delivered, without the project's own tests.
+`reference_pass_rate()` is passed / all reference tests. The summary command
+(`python -m backend.benchmark.summary <run_id>`) builds evaluation/results/summary.csv from it.
 """
 from __future__ import annotations
 
@@ -28,6 +31,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..core.state import ProjectState
+from ..schemas.models import TestRun
+
+REFERENCE_DIR = Path(__file__).resolve().parents[2] / "evaluation" / "reference_tests"
 
 
 def final_pass_rate(state: ProjectState) -> float | None:
@@ -180,3 +186,33 @@ def code_quality_rating(ratings: list[Rating], run_id: str, request_id: str, sys
     scores = [s for r in ratings if (r.run_id, r.request_id, r.system, r.run) == (run_id, request_id, system, run)
               for s in r.scores]
     return sum(scores) / len(scores) if scores else None
+
+
+# ---- hidden reference tests (RK-10) ----------------------------------------------------------------
+def reference_tests(request_id: str, reference_dir: Path | None = None) -> dict[str, str]:
+    """The reference test files of one request, as sandbox paths (tests/...). Empty when there are none.
+    Only test_*.py files are used: INTERFACE.md and the sample solution never reach the sandbox."""
+    folder = (reference_dir or REFERENCE_DIR) / request_id
+    if not folder.is_dir():
+        return {}
+    return {f"tests/{p.name}": p.read_text(encoding="utf-8") for p in sorted(folder.glob("test_*.py"))}
+
+
+def run_reference_tests(state: ProjectState, request_id: str, reference_dir: Path | None = None,
+                        timeout_s: float = 60) -> TestRun | None:
+    """Runs the hidden reference tests against the last code of a project. None when the request has
+    no reference tests or the project delivered no code: then there is nothing to measure."""
+    from ..core.sandbox import run_tests
+    from ..core.state import in_tests_folder
+
+    tests = reference_tests(request_id, reference_dir)
+    if not tests or not state.code:
+        return None
+    files = {f.path: f.content for f in state.code.files if not in_tests_folder(f.path)}
+    files.update(tests)  # the project's own tests are left out on purpose
+    return run_tests(files, f"ref_{request_id}", 0, timeout_s)
+
+
+def reference_pass_rate(run: TestRun | None) -> float | None:
+    """passed / all reference tests. A run in which nothing could run (import error) counts as 0."""
+    return run.pass_rate if run is not None and run.total else None
