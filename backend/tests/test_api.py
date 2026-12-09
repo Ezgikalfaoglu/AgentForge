@@ -1,3 +1,5 @@
+import asyncio
+import json
 import time
 
 from fastapi.testclient import TestClient
@@ -189,8 +191,6 @@ def test_cancel_finished_project_is_409(api):
 
 
 @pytest.mark.parametrize("method, path, task", [
-    ("post", "/api/benchmark", "CA-10"),
-    ("get", "/api/benchmark/run1/results", "CA-10"),
     ("patch", "/api/projects/{sid}", "AF-03"),   # update when Melike finishes AF-03
 ])
 def test_not_built_yet_is_501_with_owner(api, method, path, task):
@@ -206,3 +206,68 @@ def test_benchmark_requests_are_listed(api):
     r = client.get("/api/benchmark/requests")
     assert r.status_code == 200
     assert [x["id"] for x in r.json()][:2] == ["R1", "R2"]
+
+
+# ---- Benchmark routes (runner: Berfin, CA-10) ---------------------------------------------------------
+from backend.benchmark import runner  # noqa: E402
+
+
+def test_benchmark_is_refused_in_offline_mode(api):
+    client, _ = api
+    r = client.post("/api/benchmark", json={"request_ids": ["R1"], "runs": 1})
+    assert r.status_code == 422
+    assert "live runs" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("body", [{"mode": "fast"}, {"runs": 0}, {"runs": "abc"}, {"request_ids": "R1"}])
+def test_benchmark_bad_body_is_422_before_anything_starts(api, body):
+    client, _ = api
+    assert client.post("/api/benchmark", json=body).status_code == 422
+
+
+def test_benchmark_start_passes_the_body_to_the_runner(api, monkeypatch):
+    client, _ = api
+    seen = {}
+
+    def fake_start(run_id, request_ids, mode, runs):
+        seen.update(run_id=run_id, request_ids=request_ids, mode=mode, runs=runs)
+        return asyncio.get_running_loop().create_task(asyncio.sleep(0))
+
+    monkeypatch.setattr(runner, "start_benchmark", fake_start)
+    r = client.post("/api/benchmark", json={"request_ids": ["R1", "R2"], "mode": "deep", "runs": 2})
+    assert r.status_code == 202
+    assert r.json()["id"].startswith("bench_")
+    assert seen == {"run_id": r.json()["id"], "request_ids": ["R1", "R2"], "mode": "deep", "runs": 2}
+
+    r = client.post("/api/benchmark", json={"run_id": "my_run"})
+    assert r.json() == {"id": "my_run"} and seen["mode"] == "quick" and seen["runs"] == runner.RUNS_PER_REQUEST
+
+
+def test_benchmark_already_running_is_409(api, monkeypatch):
+    client, _ = api
+
+    def busy(*args, **kwargs):
+        raise runner.BenchmarkError("Benchmark b1 is already running.")
+
+    monkeypatch.setattr(runner, "start_benchmark", busy)
+    assert client.post("/api/benchmark", json={"run_id": "b1"}).status_code == 409
+
+
+def test_benchmark_results(api, monkeypatch, tmp_path):
+    client, _ = api
+    monkeypatch.setattr(runner, "RESULTS_DIR", tmp_path)
+    assert client.get("/api/benchmark/nothing_here/results").status_code == 404
+    assert client.get("/api/benchmark/" + "x" * 65 + "/results").status_code == 422
+
+    data = {"run": {"id": "b1", "status": "running"}, "planned": 2, "results": [], "finished_at": None}
+    (tmp_path / "b1.json").write_text(json.dumps(data), encoding="utf-8")
+    r = client.get("/api/benchmark/b1/results")
+    assert r.status_code == 200
+    assert r.json() == data
+
+
+def test_benchmark_cancel_when_not_running_is_409(api):
+    client, _ = api
+    r = client.post("/api/benchmark/not_running/cancel")
+    assert r.status_code == 409
+    assert "not running" in r.json()["detail"]
