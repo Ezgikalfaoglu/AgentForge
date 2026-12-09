@@ -7,3 +7,14 @@ them with pytest, so both systems are judged by the same tests they did not writ
 
 The interface each request must expose (file and function or endpoint names) is fixed in the request
 folder's `INTERFACE.md`, and the same text is added to the request given to both systems.
+
+## What is in each folder
+
+| File | Who sees it |
+|---|---|
+| `INTERFACE.md` | Both systems: the runner adds it to the request text |
+| `test_reference_<id>.py` | Nobody during a run. Only `python -m backend.benchmark.summary` runs it, after the benchmark |
+| `solution/` | Nobody. `backend/tests/test_reference.py` uses it to prove every reference test can be passed |
+
+Change these files only before a benchmark run. A run that started with other interfaces or tests cannot be
+compared with one that started after the change.

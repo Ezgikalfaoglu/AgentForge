@@ -9,6 +9,7 @@ TODO(eda, RK-08): layout hints per node kind and a "story focus" mode (only one 
 from __future__ import annotations
 
 from ..core.state import ProjectState
+from ..core.traceability import outcomes_by_test
 from ..schemas.models import GraphEdge, GraphNode, ProjectGraph
 
 
@@ -32,7 +33,7 @@ def build_graph(state: ProjectState) -> ProjectGraph:
             nodes.append(GraphNode(id=f.path, kind="file", label=f.path, data={"purpose": f.purpose}))
             for sid in f.stories:
                 link(sid, f.path, "implements")
-    outcome = {r.name: r.outcome for r in (state.last_run.results if state.last_run else [])}
+    outcome = outcomes_by_test(state.last_run.results if state.last_run else [])
     if state.tests:
         for cov in state.tests.coverage:
             nodes.append(GraphNode(id=cov.test, kind="test", label=cov.test, status=outcome.get(cov.test),
