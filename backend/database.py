@@ -44,7 +44,8 @@ class Database:
         with self._conn() as c:
             c.execute(
                 "INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
-                "title=excluded.title, status=excluded.status, favorite=excluded.favorite, "
+                "title=excluded.title, description=excluded.description, status=excluded.status, "
+                "run_label=excluded.run_label, favorite=excluded.favorite, "
                 "updated_at=excluded.updated_at, state_json=excluded.state_json",
                 (s.id, s.title, s.request.description, s.status, s.run_label, int(s.favorite),
                  s.created_at.isoformat(), s.updated_at.isoformat(), state.model_dump_json()),
