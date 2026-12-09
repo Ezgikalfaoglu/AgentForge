@@ -9,7 +9,7 @@ Results go to `evaluation/results/<run_id>.json`.
 | Final pass rate | passed / all of its own tests in the last run | Eda (implemented) |
 | First-run pass rate | passed / all tests before any fix round | Eda (implemented) |
 | Reference tests passed | hidden tests in `evaluation/reference_tests/` that neither system saw | Eda (RK-10) |
-| Criteria coverage | acceptance criteria with at least one test / all criteria | Eda (implemented for the team; baseline rule: RK-09) |
+| Criteria coverage | acceptance criteria with at least one test / all criteria | Eda (implemented; baseline: human mapping, RK-09) |
 | Criteria passed | criteria whose tests all passed / all criteria | Eda (implemented) |
 | Fix rounds | rounds used before passing or stopping | Eda (implemented) |
 | Review approved | 1 if the reviewer approved, else 0 (team only) | Eda (implemented) |
@@ -38,9 +38,67 @@ team. The baseline class is a subclass of the team's orchestrator, so these part
 |---|---|
 | Model calls | Baseline: 1 + fix rounds. Team: 5 + fix rounds. The baseline has more budget left per call |
 | Who writes the tests | The baseline writes tests in the same answer as the code. The team's QA Engineer writes them after seeing the code and the acceptance criteria |
-| Requirements and coverage map | The baseline has no user stories and no test-to-criterion map, so criteria coverage and criteria passed are not measured for it until RK-09 defines a rule |
+| Requirements and coverage map | The baseline has no user stories and no test-to-criterion map. Its criteria metrics come only from a human mapping (see "Baseline criteria rule"); without one they are `null` |
 | Review | The baseline has no Reviewer; review approved is a team-only metric |
 | Prompt | One prompt for the baseline, one per role for the team. The coding and testing rules in the prompts are the same |
+
+## Metric formulas (RK-09)
+
+All formulas are in `backend/benchmark/metrics.py`. A metric is `null` when it cannot be measured for a
+project; it is never estimated. Averages are taken only over rows with `counted: true` and a non-null value,
+and the report always says how many values an average is based on.
+
+| Metric | Formula | `null` when |
+|---|---|---|
+| `final_pass_rate` | passed / (passed + failed + errors) in the last test run | no test run |
+| `first_run_pass_rate` | the same, for the first test run (round 0) | no test run |
+| `criteria_coverage` | criteria with status other than `untested` / all criteria | no acceptance criteria (baseline without mapping) |
+| `criteria_passed` | criteria with status `passed` / all criteria | no acceptance criteria (baseline without mapping) |
+| `fix_rounds` | number of fix rounds used | never |
+| `tokens_used` | input + output tokens over all model calls of the project | no tokens were counted |
+| `execution_seconds` | last update − start of the project, in seconds | the project did not finish (cancelled, running) |
+| `review_approved` | 1 if the Reviewer's verdict is `approve`, else 0 | no review (always for the baseline) |
+| `code_quality_rating` | mean of all rubric scores (raters × correctness, readability, safety) of the project | nobody rated it |
+
+A test run in which nothing could run (collection error, import error, time limit) counts as 1 error, so its
+pass rate is 0, not `null`: a project that crashes is not left out of the average.
+
+Parametrized tests: `test_x[1]` and `test_x[2]` count as one test `test_x` for criteria, which passes only when
+every case passed. The pass rates count every case, as pytest reports them.
+
+### Baseline criteria rule
+
+The single agent writes no acceptance criteria and does not say which test checks what, so `measure()` gives
+`null` for its two criteria metrics. To compare criteria anyway, a person fills
+`evaluation/results/baseline_coverage.csv` after the run, without changing any code or test:
+
+```
+run_id,request_id,run,criterion_id,tests
+bench_quick,R4,1,R4.1,test_add_book;test_add_book_twice
+bench_quick,R4,1,R4.2,
+```
+
+One row per acceptance criterion of the request (use the criteria of the hidden reference tests, RK-10, so
+both systems are judged against the same list); `tests` lists the baseline tests that check it, separated by
+`;`, and stays empty when no test does. `baseline_criteria()` then computes:
+
+- coverage = criteria with at least one listed test that really exists in the baseline's test files / all rows
+- criteria passed = criteria whose existing listed tests all passed in the last run / all rows
+
+Names of tests that do not exist are ignored, the same rule as for the team's coverage map (RK-03). The
+person mapping the tests does not see the team's map for the same request.
+
+### Human ratings file
+
+`evaluation/results/ratings.csv`, one row per rater and project:
+
+```
+run_id,request_id,system,run,rater,correctness,readability,safety
+bench_quick,R4,multi_agent,1,azra,4,4,5
+```
+
+Scores are whole numbers from 1 to 5. A row with a wrong value stops the reader with its line number, so a
+typo can never become a result. Raters see the code without the system name.
 
 Because each system is judged by tests it wrote itself, "final pass rate" alone can favour whichever system
 writes easier tests. The hidden reference tests (RK-10) are the comparison that does not depend on that.
