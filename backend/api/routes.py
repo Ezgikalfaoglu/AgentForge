@@ -6,12 +6,15 @@ Contract: docs/api-contracts/api.md. Routes that depend on unfinished modules an
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse, Response, StreamingResponse
+from pydantic import BaseModel, Field
 
+from ..benchmark import runner
 from ..config import get_settings
 from ..core.events import bus
 from ..core.llm import BudgetedLLM, make_llm
@@ -190,18 +193,57 @@ def export_project(session_id: str, format: Literal["json", "markdown", "package
                     headers={"Content-Disposition": f'attachment; filename="{session_id}.zip"'})
 
 
-@router.post("/benchmark")
-def start_benchmark(body: dict | None = None):
-    raise HTTPException(501, "Benchmark runs are not implemented yet (owner: Berfin, task CA-10)")
+# ---- benchmark (runner: Berfin, CA-10) -----------------------------------------------------------
+log = logging.getLogger(__name__)
+_benchmarks: set[asyncio.Task] = set()  # keeps a reference, so a running benchmark is not garbage-collected
+
+
+class BenchmarkStart(BaseModel):
+    """Body of POST /benchmark. Wrong values are refused here with 422, before anything starts:
+    the runner only checks mode and runs inside the background task, where an error is not seen."""
+    run_id: str | None = None
+    request_ids: list[str] | None = None
+    mode: Literal["quick", "deep"] = "quick"
+    runs: int = Field(runner.RUNS_PER_REQUEST, ge=1)
+
+
+def _benchmark_done(task: asyncio.Task) -> None:
+    _benchmarks.discard(task)
+    if not task.cancelled() and task.exception() is not None:
+        log.error("Benchmark stopped with an error: %s", task.exception())  # the result file says so too
+
+
+@router.post("/benchmark", status_code=202)
+async def start_benchmark(body: BenchmarkStart | None = None):  # async: the runner starts a task on this event loop
+    body = body or BenchmarkStart()
+    run_id = body.run_id or "bench_" + uuid4().hex[:8]
+    try:
+        task = runner.start_benchmark(run_id, body.request_ids, body.mode, runs=body.runs)
+    except runner.BenchmarkError as exc:
+        raise HTTPException(409 if "already running" in str(exc) else 422, str(exc))
+    _benchmarks.add(task)
+    task.add_done_callback(_benchmark_done)
+    return {"id": run_id}
 
 
 @router.get("/benchmark/{run_id}/results")
 def benchmark_results(run_id: str):
-    raise HTTPException(501, "Benchmark results are not implemented yet (owner: Berfin + Eda, tasks CA-10, RK-09)")
+    try:
+        data = runner.load_results(run_id)
+    except runner.BenchmarkError as exc:  # a run id with characters that are not allowed
+        raise HTTPException(422, str(exc))
+    if data is None:
+        raise HTTPException(404, f"Benchmark run {run_id} not found")
+    return data
+
+
+@router.post("/benchmark/{run_id}/cancel", status_code=202)
+def cancel_benchmark(run_id: str):
+    if not runner.cancel_benchmark(run_id):
+        raise HTTPException(409, f"Benchmark {run_id} is not running; nothing to cancel")
+    return {"id": run_id, "status": "cancelling"}
 
 
 @router.get("/benchmark/requests")
 def benchmark_requests():
-    from ..benchmark.runner import load_requests
-
-    return load_requests()
+    return runner.load_requests()

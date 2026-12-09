@@ -20,8 +20,9 @@ Models: `backend/schemas/models.py` (Python) = `frontend/src/types/project.ts` (
 | DELETE | `/projects/{id}` | `501` until AF-04 | Melike |
 | GET | `/projects/{id}/export?format=json\|markdown\|package` | file text; package is a ZIP download, `501` until AF-07; `422` for any other format | Melike |
 | GET | `/benchmark/requests` | evaluation requests | ready |
-| POST | `/benchmark` | `501` until the route calls `start_benchmark` (CA-10, below) | Nisa |
-| GET | `/benchmark/{id}/results` | `501` until the route calls `load_results` (CA-10, below) | Nisa |
+| POST | `/benchmark` | body `{run_id?, request_ids?, mode?: "quick"\|"deep", runs? ≥ 1}` → `202 {id}`; `422` offline mode, unknown request, bad id or body; `409` already running (CA-10, below) | ready |
+| GET | `/benchmark/{id}/results` | the result file (also while running); `404` no such run; `422` bad id (CA-10, below) | ready |
+| POST | `/benchmark/{id}/cancel` | `202 {id, status: "cancelling"}`; `409` not running | ready |
 
 Errors: `{detail: string}` with 404 (unknown id), 409 (not ready), 422 (bad input), 501 (owner + task id).
 The UI must show these messages; never hide a 501 behind a fake success.
