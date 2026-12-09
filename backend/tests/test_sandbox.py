@@ -1,8 +1,11 @@
 """CA-06: what the test sandbox protects against. Every case really runs pytest in a temporary folder."""
 import os
 import platform
+import socket
+import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -19,12 +22,63 @@ def one_test(body: str, imports: str = "") -> dict[str, str]:
     return {"tests/test_it.py": f"{imports}\n\ndef test_it():\n{lines}\n"}
 
 
+def has_ipv6() -> bool:
+    """Some machines and containers have no IPv6 at all: there an IPv6 socket cannot even be created."""
+    if not socket.has_ipv6:
+        return False
+    try:
+        socket.socket(socket.AF_INET6, socket.SOCK_STREAM).close()
+        return True
+    except OSError:
+        return False
+
+
+needs_ipv6 = pytest.mark.skipif(not has_ipv6(), reason="this machine has no IPv6, so there is nothing to block")
+
+
+def is_zombie(pid: int) -> bool:
+    """A killed process whose parent has not collected it yet. It runs no code; in a container without
+    an init process such entries stay in the process table until the container ends."""
+    stat = Path(f"/proc/{pid}/stat")
+    try:
+        if stat.exists():  # Linux
+            return stat.read_text().rsplit(")", 1)[1].split()[0] == "Z"
+        state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout
+        return state.strip().startswith("Z")
+    except (OSError, IndexError):
+        return False
+
+
 def alive(pid: int) -> bool:
+    """True while the process can still run code."""
     try:
         os.kill(pid, 0)
-        return True
     except ProcessLookupError:
         return False
+    except PermissionError:
+        return True
+    return not is_zombie(pid)
+
+
+def stopped(pid: int, within: float = 3.0) -> bool:
+    """The kill is sent before run_tests returns; the system may need a moment to finish it."""
+    deadline = time.monotonic() + within
+    while alive(pid):
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.05)
+    return True
+
+
+@posix_only
+def test_a_killed_but_uncollected_process_does_not_count_as_running():
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    assert alive(child.pid) and not is_zombie(child.pid)
+    child.kill()
+    time.sleep(0.3)  # killed, and this test has not collected it yet: a zombie
+    assert is_zombie(child.pid) and not alive(child.pid)
+    child.wait()
+    assert not alive(child.pid)
 
 
 # ---- results ------------------------------------------------------------------------------------------
@@ -108,9 +162,7 @@ def test_processes_started_by_the_tests_die_with_the_time_limit(tmp_path):
             "while True:\n    pass")
     run = run_tests(one_test(body, "import subprocess, sys"), "R1", 0, timeout_s=3)
     assert not run.ok
-    child = int(pid_file.read_text())
-    time.sleep(0.3)
-    assert not alive(child)
+    assert stopped(int(pid_file.read_text()))
 
 
 @posix_only
@@ -120,8 +172,7 @@ def test_processes_left_behind_by_passing_tests_are_stopped_too(tmp_path):
             f"open({str(pid_file)!r}, 'w').write(str(child.pid))")
     run = run_tests(one_test(body, "import subprocess, sys"), "R1", 0)
     assert run.ok
-    time.sleep(0.3)
-    assert not alive(int(pid_file.read_text()))
+    assert stopped(int(pid_file.read_text()))
 
 
 def test_temporary_folder_is_deleted_after_the_run(tmp_path):
@@ -173,7 +224,8 @@ BLOCKED = "Network access is disabled in the AgentForge test sandbox."
     "socket.socket(socket.AF_INET, socket.SOCK_STREAM).connect(('93.184.216.34', 80))",
     "socket.socket(socket.AF_INET, socket.SOCK_STREAM).connect_ex(('93.184.216.34', 80))",
     "socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b'x', ('8.8.8.8', 53))",
-    "socket.socket(socket.AF_INET6, socket.SOCK_STREAM).connect(('2606:4700:4700::1111', 80))",
+    pytest.param("socket.socket(socket.AF_INET6, socket.SOCK_STREAM).connect(('2606:4700:4700::1111', 80))",
+                 marks=needs_ipv6),
     "socket.getaddrinfo('example.com', 80)",
     "socket.gethostbyname_ex and socket.create_connection(('example.com', 80), timeout=2)",
 ])
