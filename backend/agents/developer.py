@@ -9,6 +9,8 @@ Output checks (RK-02), applied to every answer, first version and fix rounds ali
 - Planned non-test files that the answer does not contain are listed as missing.
 Refused and missing files are kept in `last_check` and written into the bundle notes, which the
 orchestrator sends in the code_generated event, so they are visible in the event stream.
+The kept files also get the static safety check (RK-05, services/static_check.py): findings are
+kept in `last_static_check` and added to the notes the same way, as input for the Reviewer.
 If no file is left after the checks, the step fails with a clear message instead of handing an
 empty bundle to QA and the sandbox.
 """
@@ -18,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
 from ..schemas.models import CodeBundle, Design, Requirements, SourceFile, TestRun
+from ..services.static_check import StaticCheckReport, check_files
 from .base import AgentOutputError, BaseAgent, as_payload
 
 
@@ -112,6 +115,7 @@ class DeveloperAgent(BaseAgent):
     def __init__(self, llm):
         super().__init__(llm)
         self.last_check: OutputCheck | None = None
+        self.last_static_check: StaticCheckReport | None = None
 
     def run(self, requirements: Requirements, design: Design,
             previous: CodeBundle | None = None, failed_run: TestRun | None = None) -> CodeBundle:
@@ -125,6 +129,7 @@ class DeveloperAgent(BaseAgent):
                 "instruction": "Fix the code so that these tests pass. Do not change the tests. Return all code files.",
             }
         self.last_check = None
+        self.last_static_check = None
         bundle: CodeBundle = self.call(payload)
         kept, check = check_bundle(bundle, design)
         self.last_check = check
@@ -134,4 +139,7 @@ class DeveloperAgent(BaseAgent):
         notes = bundle.notes
         if not check.ok:
             notes = (notes + "\n\n" if notes else "") + "Output check: " + check.summary()
+        self.last_static_check = check_files(kept)
+        if not self.last_static_check.ok:
+            notes = (notes + "\n\n" if notes else "") + "Static safety check: " + self.last_static_check.summary()
         return CodeBundle(files=kept, notes=notes)
