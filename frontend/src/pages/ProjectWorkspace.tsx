@@ -45,7 +45,7 @@ export default function ProjectWorkspace() {
       <div className="grid grid-cols-[280px_1fr_300px] gap-4">
         <ActivityFeed events={events} />
         <div className="card p-2">{graph ? <BuildCanopy graph={graph} onSelect={setSelected} /> : <p className="help p-6">Waiting for the first event…</p>}</div>
-        <Inspector node={node} />
+        <Inspector node={node} graph={graph} />
  </div>
     </section>
   )

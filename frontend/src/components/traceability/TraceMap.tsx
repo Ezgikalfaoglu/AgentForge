@@ -10,7 +10,7 @@ import { litFor, mapData, outcomesOf, type Outcome, type Pick } from './traceMod
 
 const COL_X = { file: 0, test: 300, criterion: 600 }
 const W = 240
-const H = 58
+const H = 72 // room for two lines of a long criterion
 const GAP = 14
 
 type Look = { icon: LucideIcon; word: string; text: string }
@@ -60,7 +60,7 @@ function TraceNodeView({ data }: NodeProps<TraceFlowNode>) {
         ${data.kind === 'criterion' && data.status === 'untested' ? '!border-dashed !border-lemon' : ''}`}
     >
       <Handle type="target" position={Position.Left} isConnectable={false} className="!opacity-0" />
-      <span className={`truncate text-[12.5px] font-bold text-ink ${data.kind !== 'criterion' ? 'font-mono' : ''}`}>{data.title}</span>
+      <span className={`text-[12.5px] font-bold leading-snug text-ink ${data.kind === 'criterion' ? 'line-clamp-2 break-words' : 'truncate font-mono'}`}>{data.title}</span>
       <span className="flex min-w-0 items-center gap-1 text-[11.5px] font-bold">
         {look && Icon && <span className={`flex shrink-0 items-center gap-1 ${look.text}`}><Icon size={13} strokeWidth={2.8} aria-hidden />{look.word}</span>}
         {data.sub && <span className="truncate font-semibold text-ink-muted">{look ? '· ' : ''}{data.sub}</span>}
@@ -130,10 +130,12 @@ export function TraceMap({ criteria, run, pick, onPick }: Props) {
   }
 
   return (
-    <div className="relative h-[620px] rounded-card bg-[#FAFBFF]">
-      <div className="pointer-events-none absolute left-0 right-0 top-3 z-10 grid grid-cols-3 px-6 text-[12px] font-extrabold uppercase tracking-wide text-ink-muted">
+    <div className="flex flex-col rounded-card bg-[#FAFBFF]">
+      {/* Column titles sit above the canvas, so a node can never cover them. */}
+      <div className="grid grid-cols-3 border-b border-line px-6 py-3 text-[12px] font-extrabold uppercase tracking-wide text-ink-muted">
         <span>Code files</span><span className="text-center">Tests</span><span className="text-right">Acceptance criteria</span>
       </div>
+      <div className="relative h-[580px]">
       <ReactFlow
         nodes={nodes} edges={edges} nodeTypes={nodeTypes}
         onNodeClick={(_, n) => { const d = n.data as TraceNodeData; onPick(pick?.id === d.id && pick.kind === d.kind ? null : { kind: d.kind, id: d.id }) }}
@@ -147,6 +149,7 @@ export function TraceMap({ criteria, run, pick, onPick }: Props) {
       </ReactFlow>
       <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap gap-x-3 rounded-xl bg-white/90 px-3 py-1.5 text-[12px] font-semibold text-ink-muted shadow-sm">
         {legend('builds', BUILDS)}{legend('passed', PASSED)}{legend('failed', FAILED, '6 5')}{legend('not run', WAITING, '6 5')}
+      </div>
       </div>
     </div>
   )

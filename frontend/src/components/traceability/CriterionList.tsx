@@ -52,7 +52,10 @@ export function CriterionList({ criteria, run, pick, onPick }: Props) {
                   ${BORDER[c.status]} ${picked ? '!border-indigo ring-4 ring-indigo/20' : ''}`}
               >
                 <StatusTag status={c.status} />
-                <span className="text-[14.5px] font-bold leading-snug"><span className="font-mono text-[13px] text-indigo-text">{c.criterion_id}</span> · {c.text}</span>
+                {/* Long criteria (live runs write Given/When/Then with JSON) show 3 lines; the picked card opens fully. */}
+                <span className={`break-words text-[14.5px] font-bold leading-snug ${picked ? '' : 'line-clamp-3'}`} title={picked ? undefined : c.text}>
+                  <span className="font-mono text-[13px] text-indigo-text">{c.criterion_id}</span> · {c.text}
+                </span>
                 <span className="help">{summary(c, run)}</span>
               </button>
             </li>
