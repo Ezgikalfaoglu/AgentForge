@@ -1,4 +1,4 @@
-// Live project workspace. Owner: Nisa (FS-03, FS-04, FS-05). Design: /design/05-workspace.png
+// Live project workspace. Owner: Nisa (FS-03, FS-04, FS-05, FS-06 link). Design: /design/05-workspace.png
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { api } from '../services/api'
@@ -36,6 +36,7 @@ export default function ProjectWorkspace() {
           <ConnectionBadge connection={connection} runLabel={runLabel} />
         </div>
         <div className="flex gap-2">
+          <Link className="btn-secondary" to={`/traceability/${id}`}>Traceability</Link>
           <Link className="btn-secondary" to={`/observatory/${id}`}>Agent observatory</Link>
           {done && <Link className="btn-primary" to={`/delivery/${id}`}>Open delivery</Link>}
         </div>

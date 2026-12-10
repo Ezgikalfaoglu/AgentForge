@@ -20,6 +20,7 @@ from ..core.events import bus
 from ..core.llm import BudgetedLLM, make_llm
 from ..core.orchestrator import Orchestrator, request_cancel
 from ..core.state import ProjectState
+from ..core.traceability import traceability_warnings
 from ..database import Database
 from ..schemas.models import ProjectRequest, ProjectSession
 from ..services import export, history
@@ -138,6 +139,12 @@ def project_tests(session_id: str):
 @router.get("/projects/{session_id}/traceability")
 def project_traceability(session_id: str):
     return get_state(session_id).traceability
+
+
+@router.get("/projects/{session_id}/traceability/warnings")
+def project_traceability_warnings(session_id: str):
+    """RK-06: where the QA agent's coverage map and its test files disagree. Empty list = no problem found."""
+    return traceability_warnings(get_state(session_id))
 
 
 @router.get("/projects/{session_id}/review")

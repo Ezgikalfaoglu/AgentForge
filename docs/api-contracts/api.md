@@ -13,7 +13,8 @@ Models: `backend/schemas/models.py` (Python) = `frontend/src/types/project.ts` (
 | GET | `/projects/{id}/graph` | `ProjectGraph` built from the state | ready (modes: RK-08) |
 | GET | `/projects/{id}/code?version=` | `{versions, code, tests}`; `409` until code exists; `404` for a version that does not exist | ready |
 | GET | `/projects/{id}/tests` | `{runs, fix_rounds, stop_reason}` | ready |
-| GET | `/projects/{id}/traceability` | `StoryTrace[]` | ready (warnings: RK-06) |
+| GET | `/projects/{id}/traceability` | `StoryTrace[]` | ready |
+| GET | `/projects/{id}/traceability/warnings` | `[{kind, message, test?, criterion_id?, file?}]`: where the QA agent's coverage map and test files disagree (`unknown_criterion`, `test_not_in_coverage`, `unparsable_test_file`, RK-06); `[]` when none | ready |
 | GET | `/projects/{id}/review` | `Review`, `409` until ready | ready |
 | POST | `/projects/{id}/cancel` | `202 {id, status: "cancelling"}`; `409` when the project already ended (CA-03, below) | ready |
 | PATCH | `/projects/{id}` | body `{title?, favorite?}`, `501` until AF-03 | Melike |

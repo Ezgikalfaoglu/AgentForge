@@ -25,6 +25,15 @@ export interface ProjectSummary {
   counts: { stories: number; files: number; tests: number; runs: number }
 }
 
+/** RK-06: where the QA agent's coverage map and its test files disagree (agent mistakes, not app errors). */
+export interface TraceWarning {
+  kind: 'unknown_criterion' | 'test_not_in_coverage' | 'unparsable_test_file'
+  message: string
+  test?: string
+  criterion_id?: string
+  file?: string
+}
+
 export const api = {
   health: () => call<{ status: string; mode: 'live' | 'offline' }>('/health'),
   startProject: (req: ProjectRequest) => call<{ id: string; run_label: string }>('/projects', { method: 'POST', body: JSON.stringify(req) }),
@@ -34,6 +43,7 @@ export const api = {
   code: (id: string, version?: number) => call<{ versions: number; code: CodeBundle; tests: TestBundle | null }>(`/projects/${id}/code${version ? `?version=${version}` : ''}`),
   tests: (id: string) => call<{ runs: TestRun[]; fix_rounds: number; stop_reason: string | null }>(`/projects/${id}/tests`),
   traceability: (id: string) => call<StoryTrace[]>(`/projects/${id}/traceability`),
+  traceabilityWarnings: (id: string) => call<TraceWarning[]>(`/projects/${id}/traceability/warnings`),
   review: (id: string) => call<Review>(`/projects/${id}/review`),
   eventsUrl: (id: string) => `/api/projects/${id}/events`,
 }
