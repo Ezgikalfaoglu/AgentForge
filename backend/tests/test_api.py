@@ -163,6 +163,38 @@ def test_tests_traceability_and_review(api):
     assert client.get(f"/api/projects/{sid}/review").json()["verdict"] in ("approve", "changes_requested")
 
 
+def test_traceability_warnings_empty_for_a_consistent_project(api):
+    client, sid = api
+    r = client.get(f"/api/projects/{sid}/traceability/warnings")
+    assert r.status_code == 200 and r.json() == []
+
+
+def test_traceability_warnings_report_agent_mistakes(api):
+    """A copy of the finished project where the QA agent 'forgot' one coverage entry and named a missing criterion."""
+    from backend.database import Database
+
+    client, sid = api
+    database = Database(get_settings().db_path)
+    state = database.load(sid)
+    dropped = state.tests.coverage.pop(0).test
+    state.tests.coverage[0].criteria.append("US-99.1")
+    state.session.id = "pj_warn"
+    database.save(state)
+
+    warnings = client.get("/api/projects/pj_warn/traceability/warnings").json()
+    kinds = {w["kind"] for w in warnings}
+    assert kinds == {"test_not_in_coverage", "unknown_criterion"}
+    assert any(w["kind"] == "test_not_in_coverage" and w["test"] == dropped for w in warnings)
+    assert any(w["kind"] == "unknown_criterion" and w["criterion_id"] == "US-99.1" for w in warnings)
+    assert all(w["message"] for w in warnings)
+
+
+def test_traceability_warnings_empty_before_tests_exist(api):
+    client, _ = api
+    sid = _empty_project("pj_empty_warn")
+    assert client.get(f"/api/projects/{sid}/traceability/warnings").json() == []
+
+
 @pytest.mark.parametrize("path", ["code", "review"])
 def test_not_ready_yet_is_409(api, path):
     client, _ = api
@@ -172,7 +204,7 @@ def test_not_ready_yet_is_409(api, path):
     assert "not ready" in r.json()["detail"]
 
 
-@pytest.mark.parametrize("path", ["", "/graph", "/code", "/tests", "/traceability", "/review", "/export", "/events"])
+@pytest.mark.parametrize("path", ["", "/graph", "/code", "/tests", "/traceability", "/traceability/warnings", "/review", "/export", "/events"])
 def test_unknown_project_is_404_everywhere(api, path):
     client, _ = api
     assert client.get(f"/api/projects/pj_missing{path}").status_code == 404

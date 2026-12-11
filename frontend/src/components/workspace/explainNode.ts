@@ -1,5 +1,5 @@
 // Turns a graph node into the text of the inspector panel. Owner: Nisa (FS-03).
-import type { GraphNode } from '../../types/project'
+import type { GraphNode, ProjectGraph } from '../../types/project'
 
 export interface NodeExplanation { kind: string; title: string; rows: { k: string; v: string }[]; means: string }
 
@@ -50,5 +50,36 @@ export function explainNode(n: GraphNode): NodeExplanation {
 
     default:
       return { ...base, rows: [], means: '' }
+  }
+}
+export interface RunGlance { id: string; passed: number | null; total: number | null; ok: boolean; round: number }
+export interface ProjectGlance {
+  stories: number
+  criteria: number
+  files: number
+  tests: number
+  runs: RunGlance[]
+  review: string | null
+}
+
+/**
+ * The "Project at a glance" card shown in the inspector while no node is picked.
+ * Only counts what the backend graph holds; nothing is estimated.
+ */
+export function projectGlance(graph: ProjectGraph): ProjectGlance {
+  const of = (kind: GraphNode['kind']) => graph.nodes.filter((n) => n.kind === kind)
+  const stories = of('story')
+  const runs = of('run').map((n): RunGlance => {
+    // The backend labels a run "Run R1 · 5/6 passed" (project_graph.py).
+    const m = /(\d+)\/(\d+) passed/.exec(n.label)
+    return { id: n.id, passed: m ? Number(m[1]) : null, total: m ? Number(m[2]) : null, ok: n.status === 'passed', round: Number(n.data.round ?? 0) }
+  })
+  return {
+    stories: stories.length,
+    criteria: stories.reduce((sum, s) => sum + ((s.data.criteria as unknown[] | undefined)?.length ?? 0), 0),
+    files: of('file').length,
+    tests: of('test').length,
+    runs,
+    review: of('review')[0]?.status ?? null,
   }
 }
