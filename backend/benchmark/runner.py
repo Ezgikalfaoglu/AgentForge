@@ -113,7 +113,7 @@ def _write(path: Path, data: dict) -> None:
 def _commit() -> str | None:
     try:
         out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True,
-                             timeout=5)
+                             encoding="utf-8", errors="replace", timeout=5)
         return out.stdout.strip() or None
     except Exception:  # noqa: BLE001 - the commit is only a note
         return None

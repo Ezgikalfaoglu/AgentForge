@@ -42,8 +42,9 @@ def is_zombie(pid: int) -> bool:
     stat = Path(f"/proc/{pid}/stat")
     try:
         if stat.exists():  # Linux
-            return stat.read_text().rsplit(")", 1)[1].split()[0] == "Z"
-        state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout
+            return stat.read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0] == "Z"
+        state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace").stdout
         return state.strip().startswith("Z")
     except (OSError, IndexError):
         return False
@@ -132,7 +133,7 @@ def test_unsafe_paths_are_refused(path):
 
 def test_one_unsafe_path_stops_the_whole_run_before_anything_runs(tmp_path):
     marker = tmp_path / "ran.txt"
-    files = {"tests/test_a.py": f"open({str(marker)!r}, 'w').write('x')\n\ndef test_a():\n    pass\n",
+    files = {"tests/test_a.py": f"open({str(marker)!r}, 'w', encoding='utf-8').write('x')\n\ndef test_a():\n    pass\n",
              "../evil.py": "x = 1"}
     with pytest.raises(UnsafePathError):
         run_tests(files, "R1", 0)
@@ -158,28 +159,42 @@ def test_endless_loop_is_stopped_at_the_time_limit():
 def test_processes_started_by_the_tests_die_with_the_time_limit(tmp_path):
     pid_file = tmp_path / "child.pid"
     body = (f"child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
-            f"open({str(pid_file)!r}, 'w').write(str(child.pid))\n"
+            f"open({str(pid_file)!r}, 'w', encoding='utf-8').write(str(child.pid))\n"
             "while True:\n    pass")
     run = run_tests(one_test(body, "import subprocess, sys"), "R1", 0, timeout_s=3)
     assert not run.ok
-    assert stopped(int(pid_file.read_text()))
+    assert stopped(int(pid_file.read_text(encoding="utf-8")))
 
 
 @posix_only
 def test_processes_left_behind_by_passing_tests_are_stopped_too(tmp_path):
     pid_file = tmp_path / "child.pid"
     body = (f"child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
-            f"open({str(pid_file)!r}, 'w').write(str(child.pid))")
+            f"open({str(pid_file)!r}, 'w', encoding='utf-8').write(str(child.pid))")
     run = run_tests(one_test(body, "import subprocess, sys"), "R1", 0)
     assert run.ok
-    assert stopped(int(pid_file.read_text()))
+    assert stopped(int(pid_file.read_text(encoding="utf-8")))
+
+
+def test_non_ascii_text_works_the_same_on_every_os():
+    """Generated code often opens files without an encoding. Windows would use its code page (cp1254 on a
+    Turkish machine) and break on characters outside it; the sandbox runs Python in UTF-8 mode instead."""
+    text = "Ayşe çığ öğün → ✓ 日本"
+    body = (f"open('notes.txt', 'w').write({text!r})\n"
+            f"assert open('notes.txt').read() == {text!r}\n"
+            f"print({text!r})\n"
+            "assert sys.flags.utf8_mode == 1")
+    files = {"app.py": f"GREETING = {text!r}\n",
+             **one_test(body + f"\nfrom app import GREETING\nassert GREETING == {text!r}", "import sys")}
+    run = run_tests(files, "R1", 0)
+    assert run.ok, run.output
 
 
 def test_temporary_folder_is_deleted_after_the_run(tmp_path):
     where = tmp_path / "cwd.txt"
-    run = run_tests(one_test(f"open({str(where)!r}, 'w').write(os.getcwd())", "import os"), "R1", 0)
+    run = run_tests(one_test(f"open({str(where)!r}, 'w', encoding='utf-8').write(os.getcwd())", "import os"), "R1", 0)
     assert run.ok
-    folder = where.read_text()
+    folder = where.read_text(encoding="utf-8")
     assert "agentforge-" in folder and not os.path.exists(folder)
 
 

@@ -94,7 +94,7 @@ async def test_both_systems_get_the_same_request_budget_and_rules(tmp_path, monk
     data = await bench(tmp_path, requests=["R3"], settings=settings)
 
     assert seen == [33_333, 33_333]  # a fresh, equal budget for each project
-    states = [ProjectState.from_json(p.read_text()) for p in sorted(states_dir("b1", tmp_path).iterdir())]
+    states = [ProjectState.from_json(p.read_text(encoding="utf-8")) for p in sorted(states_dir("b1", tmp_path).iterdir())]
     assert len(states) == 2 and len({s.session.request.description for s in states}) == 1
     assert states[0].session.request.description == request_text({"id": "R3", **next(
         r for r in runner.load_requests() if r["id"] == "R3")})
@@ -110,8 +110,8 @@ async def test_settings_are_recorded_and_the_key_is_not(tmp_path):
     assert (s["live"], s["model"], s["base_url"], s["mode"]) == (True, "test-model", "https://api.example/v1", "quick")
     assert s["runs_per_request"] == 1 and s["systems"] == ["multi_agent", "single_agent"] and s["python"]
     assert s["max_output_tokens"] == 6000 and s["reasoning_effort"] == "low" and s["test_timeout_seconds"] == 60
-    everything = result_path("b1", tmp_path).read_text() + "".join(
-        p.read_text() for p in states_dir("b1", tmp_path).iterdir())
+    everything = result_path("b1", tmp_path).read_text(encoding="utf-8") + "".join(
+        p.read_text(encoding="utf-8") for p in states_dir("b1", tmp_path).iterdir())
     assert KEY not in everything
 
 
@@ -119,7 +119,7 @@ async def test_full_states_are_saved_for_later_checks(tmp_path):
     await bench(tmp_path, requests=["R1"])
     files = sorted(p.name for p in states_dir("b1", tmp_path).iterdir())
     assert files == ["b1_R1_multi_agent_1.json", "b1_R1_single_agent_1.json"]
-    st = ProjectState.from_json((states_dir("b1", tmp_path) / files[0]).read_text())
+    st = ProjectState.from_json((states_dir("b1", tmp_path) / files[0]).read_text(encoding="utf-8"))
     assert st.code.files and st.tests.files and st.test_runs and st.session.status == "completed"
 
 
@@ -285,7 +285,7 @@ def test_interface_file_is_added_to_the_request_for_both_systems(tmp_path):
     req = {"id": "R1", "request": "Build a to-do list REST API."}
     assert request_text(req, tmp_path) == "Build a to-do list REST API."
     (tmp_path / "R1").mkdir()
-    (tmp_path / "R1" / "INTERFACE.md").write_text("File todo.py with add(title) and list_all().\n")
+    (tmp_path / "R1" / "INTERFACE.md").write_text("File todo.py with add(title) and list_all().\n", encoding="utf-8")
     text = request_text(req, tmp_path)
     assert text.startswith("Build a to-do list REST API.\n\nRequired interface")
     assert text.endswith("File todo.py with add(title) and list_all().")
@@ -323,7 +323,7 @@ def test_command_line_runs_and_prints_a_line_per_project(tmp_path, monkeypatch, 
     assert code == 0
     assert "[1/2] R1 multi_agent  run 1: completed" in out and "[2/2] R1 single_agent run 1: completed" in out
     assert "completed: 2 of 2 projects" in out and "multi_agent  completed 1, failed 0, not counted 0" in out
-    assert json.loads((tmp_path / "cli1.json").read_text())["run"]["id"] == "cli1"
+    assert json.loads((tmp_path / "cli1.json").read_text(encoding="utf-8"))["run"]["id"] == "cli1"
 
 
 def test_command_line_explains_why_it_cannot_start(monkeypatch, capsys):
