@@ -8,20 +8,134 @@ Models: `backend/schemas/models.py` (Python) = `frontend/src/types/project.ts` (
 | GET | `/health` | `{status, mode, llm_configured}` | ready |
 | POST | `/projects` | body `ProjectRequest` → `202 {id, run_label}` | ready |
 | GET | `/projects/history?q=&status=&favorite=` | project rows | ready (search: AF-02) |
-| GET | `/projects/{id}` | `{session, requirements, design, executions, fix_rounds, counts}` | ready |
+| GET | `/projects/{id}` | `{session, requirements, design, executions, fix_rounds, token_budget, counts}`. `token_budget` is the token limit for the project's mode (Quick or Deep, from `.env`) | ready |
 | GET | `/projects/{id}/events` | Server-Sent Events, replays past events first | ready |
 | GET | `/projects/{id}/graph` | `ProjectGraph` built from the state | ready (modes: RK-08) |
-| GET | `/projects/{id}/code?version=` | `{versions, code, tests}`; `409` until code exists | ready |
+| GET | `/projects/{id}/code?version=` | `{versions, code, tests}`; `409` until code exists; `404` for a version that does not exist | ready |
 | GET | `/projects/{id}/tests` | `{runs, fix_rounds, stop_reason}` | ready |
 | GET | `/projects/{id}/traceability` | `StoryTrace[]` | ready (warnings: RK-06) |
 | GET | `/projects/{id}/review` | `Review`, `409` until ready | ready |
-| POST | `/projects/{id}/cancel` | `501` until CA-03 | Berfin |
+| POST | `/projects/{id}/cancel` | `202 {id, status: "cancelling"}`; `409` when the project already ended (CA-03, below) | ready |
 | PATCH | `/projects/{id}` | body `{title?, favorite?}`, `501` until AF-03 | Melike |
 | DELETE | `/projects/{id}` | `501` until AF-04 | Melike |
-| GET | `/projects/{id}/export?format=json\|markdown\|package` | file text; package `501` until AF-07 | Melike |
+| GET | `/projects/{id}/export?format=json\|markdown\|package` | file text; package is a ZIP download, `501` until AF-07; `422` for any other format | Melike |
 | GET | `/benchmark/requests` | evaluation requests | ready |
-| POST | `/benchmark` | `501` until CA-10 | Berfin |
-| GET | `/benchmark/{id}/results` | `501` until CA-10 / RK-09 | Berfin, Eda |
+| POST | `/benchmark` | body `{run_id?, request_ids?, mode?: "quick"\|"deep", runs? ≥ 1}` → `202 {id}`; `422` offline mode, unknown request, bad id or body; `409` already running (CA-10, below) | ready |
+| GET | `/benchmark/{id}/results` | the result file (also while running); `404` no such run; `422` bad id (CA-10, below) | ready |
+| POST | `/benchmark/{id}/cancel` | `202 {id, status: "cancelling"}`; `409` not running | ready |
 
 Errors: `{detail: string}` with 404 (unknown id), 409 (not ready), 422 (bad input), 501 (owner + task id).
 The UI must show these messages; never hide a 501 behind a fake success.
+
+## Agent executions: stored input and output (CA-08)
+
+Each item of `executions` in `GET /projects/{id}` has two optional fields for the Observatory:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `input` | object or `null` | What the step received: the payload sent to the agent, or `{files, run_id, round, timeout_seconds}` for a test run |
+| `output` | object or `null` | What the step returned (the validated agent answer or the `TestRun`). `null` when the step failed |
+
+Both are previews, not full copies (`backend/core/preview.py`):
+
+- at most 4000 characters as JSON; long strings end with `… [+N chars]`, long lists end with `… [+N items]`
+- secrets are replaced with `***`: the configured API key, values of environment variables whose names look secret,
+  fields named like `api_key` / `password` / `token`, and strings shaped like keys (`sk-…`, `gsk_…`, `ghp_…`, `Bearer …`)
+- projects saved before CA-08 have `null` in both fields
+
+The full code, tests and test output stay in their own routes (`/code`, `/tests`); the previews are only for display.
+
+## Cancel (CA-03)
+
+The core part is ready: `backend/core/orchestrator.py` has `request_cancel(session_id) -> bool`.
+The route only has to call it (FS-09):
+
+```python
+from ..core.orchestrator import request_cancel
+
+@router.post("/projects/{session_id}/cancel", status_code=202)
+def cancel_project(session_id: str):
+    st = get_state(session_id)                      # 404 for an unknown id
+    if not request_cancel(session_id):
+        raise HTTPException(409, f"Project is already {st.session.status}; nothing to cancel")
+    return {"id": session_id, "status": "cancelling"}
+```
+
+| `request_cancel` returns | When | Suggested answer |
+|---|---|---|
+| `True` | the project was queued or running; it now ends as `cancelled` | `202` |
+| `False` | unknown id, or the project already ended (completed, failed, cancelled) | `404` / `409` |
+
+What happens after `True`:
+
+- The running step is given up at once (its result is dropped), no further step starts and no further model call is made.
+- `session.status` becomes `cancelled`, `session.stop_reason` is `Cancelled by the user.`, `session.error` stays empty.
+- A `project_cancelled` event is published (see `events.md`); it is a final event, so the event stream ends.
+- Everything finished before the cancel (stories, design, code, test runs) stays and is saved.
+- The interrupted step is listed in `executions` with status `failed` and the error
+  `Cancelled by the user before this step finished.` (no new status value, so no contract change).
+- It is safe to call more than once and from any thread. The call returns immediately; the status changes a moment later.
+
+## Benchmark (CA-10)
+
+The runner is ready in `backend/benchmark/runner.py`; the routes only have to call it:
+
+```python
+from ..benchmark import runner
+
+@router.post("/benchmark", status_code=202)
+async def start_benchmark(body: dict | None = None):          # must be async: it starts a background task
+    body = body or {}
+    run_id = body.get("run_id") or "bench_" + uuid4().hex[:8]
+    try:
+        runner.start_benchmark(run_id, body.get("request_ids"), body.get("mode", "quick"),
+                               runs=int(body.get("runs", runner.RUNS_PER_REQUEST)))
+    except runner.BenchmarkError as exc:
+        raise HTTPException(409 if "already running" in str(exc) else 422, str(exc))
+    return {"id": run_id}
+
+@router.get("/benchmark/{run_id}/results")
+def benchmark_results(run_id: str):
+    try:
+        data = runner.load_results(run_id)
+    except runner.BenchmarkError as exc:
+        raise HTTPException(422, str(exc))
+    if data is None:
+        raise HTTPException(404, "Benchmark run not found")
+    return data
+
+@router.post("/benchmark/{run_id}/cancel", status_code=202)   # optional
+def cancel_benchmark(run_id: str):
+    if not runner.cancel_benchmark(run_id):
+        raise HTTPException(409, "This benchmark is not running")
+    return {"id": run_id, "status": "cancelling"}
+```
+
+`start_benchmark` refuses before anything runs (`BenchmarkError`, message for the user): offline mode
+(results must come from live runs), unknown request ids, a bad run id, a run that is already running.
+Starting an id that already has a result file continues it; it is refused if the settings changed.
+
+`GET /benchmark/{id}/results` returns the result file as it is, also while the run is going on (it is
+rewritten after every project, so polling it shows progress):
+
+| Field | Meaning |
+|---|---|
+| `run` | `BenchmarkRun`: `id`, `request_ids`, `mode`, `status` (`running`, `completed`, `failed`, `cancelled`), `created_at` |
+| `settings` | `live`, `model`, `base_url`, `mode`, `token_budget`, `max_fix_rounds`, `max_output_tokens`, `reasoning_effort`, `llm_timeout_seconds`, `test_timeout_seconds`, `runs_per_request`, `systems`, `python`, `commit`. Never the API key |
+| `planned` | number of projects this run will have when it is complete |
+| `results` | one row per project, see below |
+| `counts` | per system: `rows`, `counted`, `completed`, `failed`, `not_counted` |
+| `stopped_because` | text when the run stopped early, else `null` |
+| `finished_at` | `null` while running |
+
+Each row is a `BenchmarkResult` (`run_id`, `request_id`, `system`, `metrics`) plus:
+
+| Field | Meaning |
+|---|---|
+| `run` | 1 … runs per request |
+| `status` | `completed`, `failed`, `cancelled`, or `provider_error` (the model API could not be used) |
+| `counted` | `false` for `cancelled` and `provider_error`: leave these rows out of every average. They are run again when the benchmark is continued |
+| `error`, `stop_reason` | from the project session |
+| `session_id`, `tokens`, `seconds`, `started_at`, `finished_at` | the full state is in `evaluation/results/<run_id>/states/<session_id>.json` |
+
+`metrics` comes from `benchmark/metrics.py` (`measure`): a value is `null` when it was not measured, never a guess.

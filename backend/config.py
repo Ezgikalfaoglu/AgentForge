@@ -24,6 +24,8 @@ class Settings(BaseModel):
     llm_model: str = "gpt-4o-mini"
     llm_base_url: str | None = None
     llm_timeout_seconds: float = 90
+    llm_max_output_tokens: int = 6000
+    llm_reasoning_effort: str = ""
     token_budget_quick: int = 40_000
     token_budget_deep: int = 120_000
     max_fix_rounds_quick: int = 1
@@ -48,6 +50,8 @@ def get_settings() -> Settings:
         llm_model=env("LLM_MODEL", "gpt-4o-mini"),
         llm_base_url=env("LLM_BASE_URL") or None,
         llm_timeout_seconds=float(env("LLM_TIMEOUT_SECONDS", "90")),
+        llm_max_output_tokens=int(env("LLM_MAX_OUTPUT_TOKENS", "6000")),
+        llm_reasoning_effort=env("LLM_REASONING_EFFORT", "").strip().lower(),
         token_budget_quick=int(env("TOKEN_BUDGET_QUICK", "40000")),
         token_budget_deep=int(env("TOKEN_BUDGET_DEEP", "120000")),
         max_fix_rounds_quick=int(env("MAX_FIX_ROUNDS_QUICK", "1")),
