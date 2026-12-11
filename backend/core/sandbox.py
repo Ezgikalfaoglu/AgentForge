@@ -132,6 +132,7 @@ def sandbox_env(project: Path, guard: Path, home: Path) -> dict[str, str]:
         "PYTHONPATH": os.pathsep.join([str(guard), str(project)]),  # guard first: its sitecustomize wins
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONIOENCODING": "utf-8",
+        "PYTHONUTF8": "1",  # files opened by generated code are UTF-8 on every OS (Windows default: cp1254 etc.)
         "HOME": str(home), "USERPROFILE": str(home),
         "TMPDIR": str(home), "TEMP": str(home), "TMP": str(home),
         "SANDBOX_MAX_FILE_BYTES": str(MAX_OUTPUT_FILE_BYTES),
