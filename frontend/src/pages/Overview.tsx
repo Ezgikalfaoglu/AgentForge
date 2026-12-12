@@ -1,9 +1,10 @@
-// New project request. Owner: Nisa (FS-02). Design: /design/04-home.png
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+// New project request. Owner: Nisa (FS-02; FS-10: continue where you left off). Design: /design/04-home.png
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Check, ChevronRight, Clock, Loader, X } from 'lucide-react'
 import { api, ApiError } from '../services/api'
 import { requestExamples } from '../data/requestExamples'
-import type { BuildMode } from '../types/project'
+import type { BuildMode, SessionStatus } from '../types/project'
 import { Button } from '../components/common/Button'
 import { Card } from '../components/common/Card'
 import { Tag } from '../components/common/Tag'
@@ -39,6 +40,61 @@ function ModeToggle({ mode, onChange }: { mode: BuildMode; onChange: (m: BuildMo
   )
 }
 
+type Recent = Awaited<ReturnType<typeof api.history>>[number]
+
+const STATUS: Record<SessionStatus, { tone: 'mint' | 'indigo' | 'peach' | 'gray' | 'lemon'; icon: typeof Check; label: string }> = {
+  completed: { tone: 'mint', icon: Check, label: 'Completed' },
+  running: { tone: 'indigo', icon: Loader, label: 'Running' },
+  queued: { tone: 'lemon', icon: Clock, label: 'Queued' },
+  failed: { tone: 'peach', icon: X, label: 'Failed' },
+  cancelled: { tone: 'gray', icon: X, label: 'Cancelled' },
+}
+
+/** "today, 17:36" / "yesterday, 09:10" / "8 Dec, 17:36" in the user's time zone */
+function when(iso: string, now = new Date()): string {
+  const d = new Date(iso)
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diff = Math.round((day(now) - day(d)) / 86_400_000)
+  if (diff === 0) return `today, ${time}`
+  if (diff === 1) return `yesterday, ${time}`
+  return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
+/** The last three projects, newest first. Hidden when there are none or the backend is down (the badge says so). */
+function ContinueWhereYouLeftOff() {
+  const [rows, setRows] = useState<Recent[] | null>(null)
+  useEffect(() => {
+    api.history().then((r) => setRows([...r].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 3))).catch(() => setRows([]))
+  }, [])
+  if (rows === null) return <p className="help">Loading your recent projects…</p>
+  if (rows.length === 0) return null
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-end justify-between">
+        <h2 className="text-lg font-extrabold">Continue where you left off</h2>
+        <Link to="/workspace" className="text-sm font-bold text-indigo-text hover:underline">All projects →</Link>
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        {rows.map((p) => {
+          const look = STATUS[p.status] ?? STATUS.queued
+          const Icon = look.icon
+          return (
+            <Link key={p.id} to={`/workspace/${p.id}`} className="card group flex flex-col gap-2 border-[1.5px] border-transparent p-4 transition hover:-translate-y-0.5 hover:border-indigo">
+              <span className="flex items-center gap-2">
+                <Tag tone={look.tone}><Icon size={13} strokeWidth={2.8} aria-hidden />{look.label}</Tag>
+                <span className="help font-semibold">{p.run_label === 'live' ? 'Live run' : 'Offline demo'} · {when(p.updated_at)}</span>
+              </span>
+              <span className="line-clamp-2 text-[15px] font-extrabold leading-snug">{p.title}</span>
+              <span className="mt-auto flex items-center gap-1 text-[13px] font-bold text-indigo-text">Open workspace <ChevronRight size={15} aria-hidden /></span>
+            </Link>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 export default function Overview() {
   const nav = useNavigate()
   const [description, setDescription] = useState('')
@@ -55,7 +111,7 @@ export default function Overview() {
       const { id } = await api.startProject({ description, mode })
       nav(`/workspace/${id}`)
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not reach the backend. Is it running on port 8000?')
+      setError(e instanceof ApiError ? e.message : 'Could not start the project.')
     } finally { setBusy(false) }
   }
 
@@ -93,6 +149,8 @@ export default function Overview() {
 
         {error && <p role="alert" className="rounded-xl bg-pink-tint px-4 py-3 text-sm font-semibold text-pink-text">{error}</p>}
       </Card>
+
+      <ContinueWhereYouLeftOff />
 
       <div className="flex flex-col gap-3">
         <div>

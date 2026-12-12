@@ -2,7 +2,8 @@
 // Every value comes from GET /projects/{id} (executions, session.tokens_used, token_budget).
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Download } from 'lucide-react'
+import { PageQuestion } from '../components/common/PageQuestion'
+import { Download, Eye } from 'lucide-react'
 import { api, type ProjectSummary } from '../services/api'
 import { useProjectEvents } from '../hooks/useProjectEvents'
 import { Button } from '../components/common/Button'
@@ -26,15 +27,27 @@ function Observatory({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | undefined>()
 
-  // Load again each time a call starts or finishes, so a running project updates by itself.
+  // Load again when calls start or finish, so a running project updates by itself. Past events are
+  // replayed on open, so reloads are grouped: one request after the events stop arriving (FS-10, known issue #9).
   const callEvents = events.filter((e) => e.type === 'agent_started' || e.type === 'agent_finished').length
   useEffect(() => {
-    api.project(id)
-      .then((s) => { setSummary(s); setError(null) })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load the project.'))
+    const t = window.setTimeout(() => {
+      api.project(id)
+        .then((s) => { setSummary(s); setError(null) })
+        .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load the project.'))
+    }, callEvents === 0 ? 0 : 300)
+    return () => window.clearTimeout(t)
   }, [id, callEvents])
 
-  if (error) return <p className="card p-6 text-peach-text">{error}</p>
+  if (error) {
+    return (
+      <section className="card flex flex-col items-start gap-3 p-6">
+        <h1 className="h1 text-[26px]">Agent observatory</h1>
+        <p role="alert" className="text-peach-text">{error === 'Project session not found' ? 'This project was not found. It may have been deleted.' : error}</p>
+        <Link to="/observatory" className="btn-secondary">Pick a project</Link>
+      </section>
+    )
+  }
   if (!summary) return <p className="help p-6">Loading agent calls…</p>
 
   const calls = summary.executions
@@ -49,6 +62,7 @@ function Observatory({ id }: { id: string }) {
           <p className="help truncate text-[13.5px] font-semibold">
             <Link className="hover:text-indigo-text" to={`/workspace/${id}`}>{summary.session.title}</Link> / Agents
           </p>
+          <PageQuestion icon={Eye}>What did each agent get, return and cost?</PageQuestion>
           <h1 className="h1">Agent observatory</h1>
           <p className="text-ink-muted">See what each agent received, what it returned and what it cost.</p>
         </div>

@@ -6,7 +6,8 @@
 // The benchmark is started from the command line, so its settings are recorded and it can be repeated;
 // this page only shows it (no button that spends the shared model budget).
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Terminal, User } from 'lucide-react'
+import { AlertTriangle, BarChart3, Terminal, User } from 'lucide-react'
+import { PageQuestion } from '../components/common/PageQuestion'
 import { api, type BenchmarkRequest, type BenchmarkResultFile, type BenchmarkRunInfo, type BenchmarkSummary } from '../services/api'
 import { Tag } from '../components/common/Tag'
 import { MetricCard } from '../components/benchmark/MetricCard'
@@ -65,6 +66,7 @@ export default function BenchmarkLab() {
     <section className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex max-w-[680px] flex-col gap-2">
+          <PageQuestion icon={BarChart3}>Is a team of agents better than one agent?</PageQuestion>
           <h1 className="h1">Benchmark lab</h1>
           <p className="text-ink-muted">Same requests, same model, same budget, same test runner. One single agent against the AgentForge team. Numbers show up here only after a real run.</p>
         </div>
