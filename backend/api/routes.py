@@ -6,7 +6,9 @@ Contract: docs/api-contracts/api.md. Routes that depend on unfinished modules an
 from __future__ import annotations
 
 import asyncio
+import csv
 import logging
+from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
 
@@ -15,6 +17,7 @@ from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..benchmark import runner
+from ..benchmark import summary as bench_summary
 from ..config import get_settings
 from ..core.events import bus
 from ..core.llm import BudgetedLLM, make_llm
@@ -254,3 +257,67 @@ def cancel_benchmark(run_id: str):
 @router.get("/benchmark/requests")
 def benchmark_requests():
     return runner.load_requests()
+
+
+@router.get("/benchmark")
+def benchmark_runs():
+    """Every benchmark result file, newest first, so the Benchmark lab knows which runs exist (FS-08).
+    The benchmark itself is started from the command line (evaluation/evaluation_runner.py)."""
+    rows = []
+    for path in sorted(runner.RESULTS_DIR.glob("*.json")):
+        try:
+            data = runner.load_results(path.stem)
+        except (runner.BenchmarkError, ValueError):  # not a run id, or not a result file
+            continue
+        if not data or "run" not in data or "results" not in data:
+            continue
+        run, settings = data["run"], data.get("settings", {})
+        rows.append({
+            "id": run["id"], "status": run["status"], "mode": run.get("mode"), "created_at": run.get("created_at"),
+            "finished_at": data.get("finished_at"), "stopped_because": data.get("stopped_because"),
+            "live": settings.get("live", False), "planned": data.get("planned"), "done": len(data["results"]),
+            "counts": data.get("counts", {}),
+            "updated_at": datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(),
+        })
+    return sorted(rows, key=lambda r: str(r["created_at"] or ""), reverse=True)
+
+
+def _csv_value(text: str):
+    if text == "":
+        return None
+    if text in ("True", "False"):
+        return text == "True"
+    try:
+        return float(text)
+    except ValueError:
+        return text
+
+
+@router.get("/benchmark/{run_id}/summary")
+def benchmark_summary_table(run_id: str):
+    """metric x system averages for the Benchmark lab, made by Eda's own summarize(), so the screen,
+    the report and slide 10 show the same numbers.
+    - source "summary": <run_id>_projects.csv written by `python -m backend.benchmark.summary <run_id>`,
+      with the hidden reference tests, the human ratings and the baseline criteria mapping.
+    - source "results": that command has not run yet; only the metrics in the raw result file are used,
+      and the extra ones stay null (n = 0). Nothing here runs a test or calls a model: it only reads files.
+    """
+    try:
+        data = runner.load_results(run_id)
+    except runner.BenchmarkError as exc:
+        raise HTTPException(422, str(exc))
+    if data is None:
+        raise HTTPException(404, f"Benchmark run {run_id} not found")
+    if not data.get("settings", {}).get("live", True):
+        raise HTTPException(422, "This result file comes from offline demo answers: it is not a measurement.")
+    projects = runner.RESULTS_DIR / f"{run_id}_projects.csv"
+    if projects.is_file():
+        with projects.open(encoding="utf-8", newline="") as fh:
+            rows = [{k: _csv_value(v) for k, v in row.items()} for row in csv.DictReader(fh)]
+        source = "summary"
+        stale = projects.stat().st_mtime < runner.result_path(run_id).stat().st_mtime
+    else:
+        rows = [{"request_id": r["request_id"], "system": r["system"], "run": r["run"], "counted": r["counted"],
+                 "status": r["status"], **r.get("metrics", {})} for r in data["results"]]
+        source, stale = "results", False
+    return {"run_id": run_id, "source": source, "stale": stale, "table": bench_summary.summarize(rows)}

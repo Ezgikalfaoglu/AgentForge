@@ -303,3 +303,82 @@ def test_benchmark_cancel_when_not_running_is_409(api):
     r = client.post("/api/benchmark/not_running/cancel")
     assert r.status_code == 409
     assert "not running" in r.json()["detail"]
+
+
+# ---- FS-08: benchmark run list and summary table ------------------------------------------------
+def _result_file(folder, run_id="bench_t", live=True, status="completed"):
+    """A small result file in the runner's format (made-up values, only for these tests)."""
+    import json
+
+    rows = []
+    for system, rate in (("multi_agent", 1.0), ("single_agent", 0.5)):
+        for n in (1, 2):
+            rows.append({"run_id": run_id, "request_id": "R1", "system": system, "run": n, "status": "completed",
+                         "counted": True, "metrics": {"final_pass_rate": rate, "tokens_used": 1000.0 * n}})
+    rows.append({"run_id": run_id, "request_id": "R1", "system": "single_agent", "run": 3, "status": "provider_error",
+                 "counted": False, "metrics": {"final_pass_rate": 0.0}})
+    data = {"run": {"id": run_id, "request_ids": ["R1"], "mode": "quick", "status": status,
+                    "created_at": "2026-12-12T10:00:00+00:00"},
+            "settings": {"live": live, "model": "m"}, "planned": 6, "results": rows,
+            "counts": {}, "stopped_because": None, "finished_at": None}
+    (folder / f"{run_id}.json").write_text(json.dumps(data), encoding="utf-8")
+
+
+def _mean(table, metric, system):
+    return next(r for r in table if r["metric"] == metric and r["system"] == system)
+
+
+def test_benchmark_runs_are_listed_newest_first(api, monkeypatch, tmp_path):
+    client, _ = api
+    monkeypatch.setattr(runner, "RESULTS_DIR", tmp_path)
+    assert client.get("/api/benchmark").json() == []
+    _result_file(tmp_path, "bench_t", status="running")
+    (tmp_path / "notes.json").write_text("[]", encoding="utf-8")  # not a result file: skipped
+    runs = client.get("/api/benchmark").json()
+    assert [r["id"] for r in runs] == ["bench_t"]
+    assert runs[0]["status"] == "running" and runs[0]["done"] == 5 and runs[0]["planned"] == 6 and runs[0]["live"]
+    assert runs[0]["updated_at"]
+
+
+def test_benchmark_summary_from_the_raw_results(api, monkeypatch, tmp_path):
+    client, _ = api
+    monkeypatch.setattr(runner, "RESULTS_DIR", tmp_path)
+    _result_file(tmp_path)
+    body = client.get("/api/benchmark/bench_t/summary").json()
+    assert body["source"] == "results" and body["stale"] is False
+    team, single = _mean(body["table"], "final_pass_rate", "multi_agent"), _mean(body["table"], "final_pass_rate", "single_agent")
+    assert (team["mean"], team["n"]) == (1.0, 2)
+    assert (single["mean"], single["n"]) == (0.5, 2)  # the provider error row is not counted
+    ref = _mean(body["table"], "reference_pass_rate", "multi_agent")
+    assert ref["n"] == 0 and ref["mean"] is None  # needs the summary command: never guessed
+
+
+def test_benchmark_summary_uses_the_summary_command_output(api, monkeypatch, tmp_path):
+    import os
+
+    client, _ = api
+    monkeypatch.setattr(runner, "RESULTS_DIR", tmp_path)
+    _result_file(tmp_path)
+    csv_file = tmp_path / "bench_t_projects.csv"
+    csv_file.write_text("run_id,request_id,system,run,counted,status,final_pass_rate,reference_pass_rate\n"
+                        "bench_t,R1,multi_agent,1,True,completed,1.0,0.8\n"
+                        "bench_t,R1,single_agent,1,True,completed,0.5,\n"
+                        "bench_t,R1,single_agent,2,False,provider_error,0.0,0.0\n", encoding="utf-8")
+    os.utime(csv_file, (os.path.getmtime(tmp_path / "bench_t.json") + 10,) * 2)
+    body = client.get("/api/benchmark/bench_t/summary").json()
+    assert body["source"] == "summary" and body["stale"] is False
+    assert _mean(body["table"], "reference_pass_rate", "multi_agent")["mean"] == 0.8
+    single_ref = _mean(body["table"], "reference_pass_rate", "single_agent")
+    assert single_ref["n"] == 0 and single_ref["missing"] == 1  # empty cell = not measured; uncounted row left out
+
+    os.utime(csv_file, (os.path.getmtime(tmp_path / "bench_t.json") - 10,) * 2)
+    assert client.get("/api/benchmark/bench_t/summary").json()["stale"] is True  # results changed after the summary
+
+
+def test_benchmark_summary_refuses_offline_files_and_unknown_runs(api, monkeypatch, tmp_path):
+    client, _ = api
+    monkeypatch.setattr(runner, "RESULTS_DIR", tmp_path)
+    _result_file(tmp_path, "bench_off", live=False)
+    assert client.get("/api/benchmark/bench_off/summary").status_code == 422
+    assert client.get("/api/benchmark/nothing/summary").status_code == 404
+    assert client.get("/api/benchmark/" + "x" * 65 + "/summary").status_code == 422

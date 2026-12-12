@@ -34,6 +34,35 @@ export interface TraceWarning {
   file?: string
 }
 
+// ---- Benchmark lab (FS-08). Result files are written by the runner (CA-10) and the summary command (RK-10).
+export type BenchSystem = 'multi_agent' | 'single_agent'
+export type BenchStatus = 'running' | 'completed' | 'failed' | 'cancelled' | 'queued'
+
+export interface BenchmarkRequest { id: string; type?: string; request: string }
+
+export interface BenchmarkRunInfo {
+  id: string; status: BenchStatus; mode: 'quick' | 'deep' | null; live: boolean
+  planned: number | null; done: number
+  counts: Partial<Record<BenchSystem, { rows: number; counted: number; completed: number; failed: number; not_counted: number }>>
+  created_at: string | null; finished_at: string | null; stopped_because: string | null; updated_at: string
+}
+
+export interface BenchmarkRow {
+  request_id: string; system: BenchSystem; run: number
+  status: 'completed' | 'failed' | 'cancelled' | 'provider_error'; counted: boolean
+  metrics: Record<string, number | null>
+  tokens?: number | null; seconds?: number | null; finished_at?: string | null; error?: string | null
+}
+
+export interface BenchmarkResultFile {
+  run: { id: string; request_ids: string[]; mode: string; status: BenchStatus; created_at: string }
+  settings: { live: boolean; model?: string; mode?: string; token_budget?: number; max_fix_rounds?: number; runs_per_request?: number; systems?: BenchSystem[] }
+  planned: number; results: BenchmarkRow[]; stopped_because: string | null; finished_at: string | null
+}
+
+export interface SummaryCell { metric: string; system: BenchSystem; n: number; missing: number; mean: number | null; min: number | null; max: number | null }
+export interface BenchmarkSummary { run_id: string; source: 'summary' | 'results'; stale: boolean; table: SummaryCell[] }
+
 export const api = {
   health: () => call<{ status: string; mode: 'live' | 'offline' }>('/health'),
   startProject: (req: ProjectRequest) => call<{ id: string; run_label: string }>('/projects', { method: 'POST', body: JSON.stringify(req) }),
@@ -44,6 +73,10 @@ export const api = {
   tests: (id: string) => call<{ runs: TestRun[]; fix_rounds: number; stop_reason: string | null }>(`/projects/${id}/tests`),
   traceability: (id: string) => call<StoryTrace[]>(`/projects/${id}/traceability`),
   traceabilityWarnings: (id: string) => call<TraceWarning[]>(`/projects/${id}/traceability/warnings`),
+  benchmarkRequests: () => call<BenchmarkRequest[]>('/benchmark/requests'),
+  benchmarkRuns: () => call<BenchmarkRunInfo[]>('/benchmark'),
+  benchmarkResults: (id: string) => call<BenchmarkResultFile>(`/benchmark/${id}/results`),
+  benchmarkSummary: (id: string) => call<BenchmarkSummary>(`/benchmark/${id}/summary`),
   review: (id: string) => call<Review>(`/projects/${id}/review`),
   eventsUrl: (id: string) => `/api/projects/${id}/events`,
 }
