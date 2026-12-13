@@ -25,15 +25,17 @@ def offline_settings(tmp_path):
 
 
 async def test_trial_measures_every_request(offline_settings, tmp_path):
-    rows = await agent_trial.run_trial(["R1", "R2"], offline_settings, llm_factory=offline,
+    # The fixed offline answers build the to-do API, which matches R1's interface only (other requests
+    # are refused by the Architect's interface check, as they should be).
+    rows = await agent_trial.run_trial(["R1"], offline_settings, llm_factory=offline,
                                        states_dir=tmp_path / "states")
-    assert [r.request_id for r in rows] == ["R1", "R2"]
+    assert [r.request_id for r in rows] == ["R1"]
     for r in rows:
         assert r.status == "completed"
         assert r.imports_ok is True
         assert r.criteria_total > 0 and r.criteria_with_test == r.criteria_total
         assert r.first_run_pass_rate is not None and r.tokens_used > 0
-    assert sorted(p.name for p in (tmp_path / "states").iterdir()) == ["R1.json", "R2.json"]
+    assert sorted(p.name for p in (tmp_path / "states").iterdir()) == ["R1.json"]
 
 
 async def test_trial_projects_stay_out_of_the_library(offline_settings, tmp_path):
@@ -103,3 +105,33 @@ def test_command_asks_for_confirmation(monkeypatch, capsys):
     monkeypatch.setattr(agent_trial, "get_settings", lambda: live)
     assert agent_trial.main([]) == 2
     assert "--yes" in capsys.readouterr().err
+
+
+# ---- measuring saved benchmark runs (no model call) ------------------------------------------------------
+def write_results(tmp_path, live, state):
+    folder = tmp_path / "b1" / "states"
+    folder.mkdir(parents=True)
+    (folder / "s1.json").write_text(state.to_json(), encoding="utf-8")
+    row = {"run_id": "b1", "request_id": "R1", "system": "multi_agent", "run": 1, "counted": True,
+           "status": state.session.status, "session_id": "s1", "metrics": {}}
+    import json
+    (tmp_path / "b1.json").write_text(json.dumps({"settings": {"live": live, "model": "m", "mode": "quick",
+                                                               "runs_per_request": 1, "commit": "abc"},
+                                                  "results": [row]}), encoding="utf-8")
+
+
+async def test_from_benchmark_measures_first_and_last_versions(state, llm, settings, tmp_path):
+    from backend.core.orchestrator import Orchestrator
+    st = await Orchestrator(state, llm, settings).run()
+    write_results(tmp_path, True, st)
+    text = agent_trial.from_benchmark("b1", tmp_path)
+    assert "First code version (before any fix round): **1/1 (100%)**" in text
+    assert "| R1-1 (completed) | yes | yes | yes |" in text
+
+
+def test_from_benchmark_refuses_offline_and_missing_results(state, tmp_path):
+    write_results(tmp_path, False, state)
+    with pytest.raises(ValueError, match="not a live run"):
+        agent_trial.from_benchmark("b1", tmp_path)
+    with pytest.raises(ValueError, match="no result file"):
+        agent_trial.from_benchmark("nothing", tmp_path)
