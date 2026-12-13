@@ -3,7 +3,8 @@
 // Logic lives in components/traceability/traceModel.ts; this page only loads data and lays out.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { AlertTriangle, Search } from 'lucide-react'
+import { PageQuestion } from '../components/common/PageQuestion'
+import { AlertTriangle, ListChecks, Search } from 'lucide-react'
 import { api, type TraceWarning } from '../services/api'
 import { useProjectEvents } from '../hooks/useProjectEvents'
 import type { StoryTrace, TestRun, TraceStatus } from '../types/project'
@@ -88,6 +89,7 @@ function Traceability({ id }: { id: string }) {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <p className="help font-semibold"><Link to={`/workspace/${id}`} className="hover:text-indigo-text">{title || id}</Link> / Traceability</p>
+          <PageQuestion icon={ListChecks}>Is every requirement proven by a test?</PageQuestion>
           <h1 className="h1">Traceability map</h1>
           <p className="text-ink-muted">
             Pick an acceptance criterion to see which tests prove it and which files build it.{' '}

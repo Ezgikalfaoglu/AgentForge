@@ -1,4 +1,4 @@
-// The 5 steps at the top of the workspace. Owner: Nisa (FS-03). Logic lives in buildSteps.ts.
+// The 5 steps at the top of the workspace. Owner: Nisa (FS-03, FS-10 narrow screens). Logic lives in buildSteps.ts.
 import { Check, Clock, Loader2, X } from 'lucide-react'
 import type { Step, StepState } from './buildSteps'
 
@@ -11,16 +11,16 @@ const looks: Record<StepState, { icon: typeof Check; circle: string; word: strin
 
 export function StepProgress({ steps }: { steps: Step[] }) {
   return (
-    <ol className="card flex gap-2 p-3">
+    <ol className="card flex gap-1 p-3 min-[1400px]:gap-2">
       {steps.map((s, i) => {
         const { icon: Icon, circle, word } = looks[s.state]
         return (
-          <li key={s.label} className="flex flex-1 items-center gap-3 px-3 py-2">
+          <li key={s.label} className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 min-[1400px]:gap-3 min-[1400px]:px-3">
             <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${circle}`}>
               <Icon size={18} strokeWidth={2.4} aria-hidden className={s.state === 'running' ? 'animate-spin' : ''} />
             </span>
             <div className="min-w-0">
-              <div className="text-sm font-extrabold">{i + 1}. {s.label}</div>
+              <div className="truncate text-sm font-extrabold">{i + 1}. {s.label}</div>
               <div className="help truncate">{word} · {s.detail}</div>
             </div>
           </li>

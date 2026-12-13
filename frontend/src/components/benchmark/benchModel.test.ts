@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BenchmarkResultFile, BenchmarkRunInfo, SummaryCell } from '../../services/api'
+import { wrapLabel } from './ComparisonChart'
 import { METRICS, cardValues, chartData, emptyReason, formatValue, headline, logLines, minutesSince } from './benchModel'
 
 // Made-up values, only to test the formatting and wiring. The app never shows numbers that are not in a result file.
@@ -70,6 +71,13 @@ describe('FS-08 comparison chart', () => {
       { metric: 'Final pass rate', single: 80, team: 95 },
       { metric: 'First-run pass rate', single: null, team: 70 },
     ])
+  })
+
+  it('breaks long metric names into short lines for the x axis', () => {
+    expect(wrapLabel('Reference tests passed')).toEqual(['Reference', 'tests passed'])
+    expect(wrapLabel('Final pass rate')).toEqual(['Final pass', 'rate'])
+    expect(wrapLabel('Criteria covered')).toEqual(['Criteria', 'covered'])
+    expect(wrapLabel('')).toEqual([''])
   })
 
   it('draws nothing without results', () => {

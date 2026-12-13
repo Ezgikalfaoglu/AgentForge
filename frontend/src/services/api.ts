@@ -5,14 +5,26 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
 
+/** Shown on every page when the backend is not running, instead of a raw "Internal Server Error". */
+export const BACKEND_DOWN = "Can't reach the backend. Is it running? From the repo root: uvicorn backend.main:app --reload --port 8000"
+export const BACKEND_SLOW = 'The backend took too long to answer. Try again in a moment.'
+
 async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000): Promise<T> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
-    const res = await fetch(`/api${path}`, { ...init, signal: ctrl.signal, headers: { 'Content-Type': 'application/json', ...init?.headers } })
+    let res: Response
+    try {
+      res = await fetch(`/api${path}`, { ...init, signal: ctrl.signal, headers: { 'Content-Type': 'application/json', ...init?.headers } })
+    } catch (e) {
+      // fetch only throws when no answer came back at all: backend down, network gone, or our timeout.
+      throw new ApiError(0, e instanceof DOMException && e.name === 'AbortError' ? BACKEND_SLOW : BACKEND_DOWN)
+    }
     if (!res.ok) {
-      const body = await res.json().catch(() => ({ detail: res.statusText }))
-      throw new ApiError(res.status, typeof body.detail === 'string' ? body.detail : res.statusText)
+      // FastAPI always answers with JSON {detail}. A non-JSON 5xx comes from the dev proxy: the backend is not there.
+      const body = await res.json().catch(() => null) as { detail?: unknown } | null
+      if (body === null && res.status >= 500) throw new ApiError(0, BACKEND_DOWN)
+      throw new ApiError(res.status, typeof body?.detail === 'string' ? body.detail : res.statusText)
     }
     return res.json() as Promise<T>
   } finally {
