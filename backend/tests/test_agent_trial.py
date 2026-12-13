@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from backend.benchmark import agent_trial
+from backend.benchmark import agent_trial, runner
 from backend.config import Settings
 from backend.core.llm import OfflineLLM
 from backend.core.state import ProjectState
@@ -17,6 +17,14 @@ from backend.schemas.models import CodeBundle, ProjectRequest, ProjectSession
 
 def offline(_settings):
     return OfflineLLM()
+
+
+@pytest.fixture(autouse=True)
+def no_reference_interfaces(tmp_path_factory, monkeypatch):
+    """These tests check the trial script, not the benchmark data. The offline answers are a fixed to-do
+    API, so the real interfaces of evaluation/reference_tests (another file name for every request) would
+    make the agents refuse them. Same approach as test_benchmark_runner (CA-10)."""
+    monkeypatch.setattr(runner, "REFERENCE_TESTS", tmp_path_factory.mktemp("no_reference_tests"))
 
 
 @pytest.fixture
@@ -103,3 +111,33 @@ def test_command_asks_for_confirmation(monkeypatch, capsys):
     monkeypatch.setattr(agent_trial, "get_settings", lambda: live)
     assert agent_trial.main([]) == 2
     assert "--yes" in capsys.readouterr().err
+
+
+# ---- measuring saved benchmark runs (no model call) ------------------------------------------------------
+def write_results(tmp_path, live, state):
+    folder = tmp_path / "b1" / "states"
+    folder.mkdir(parents=True)
+    (folder / "s1.json").write_text(state.to_json(), encoding="utf-8")
+    row = {"run_id": "b1", "request_id": "R1", "system": "multi_agent", "run": 1, "counted": True,
+           "status": state.session.status, "session_id": "s1", "metrics": {}}
+    import json
+    (tmp_path / "b1.json").write_text(json.dumps({"settings": {"live": live, "model": "m", "mode": "quick",
+                                                               "runs_per_request": 1, "commit": "abc"},
+                                                  "results": [row]}), encoding="utf-8")
+
+
+async def test_from_benchmark_measures_first_and_last_versions(state, llm, settings, tmp_path):
+    from backend.core.orchestrator import Orchestrator
+    st = await Orchestrator(state, llm, settings).run()
+    write_results(tmp_path, True, st)
+    text = agent_trial.from_benchmark("b1", tmp_path)
+    assert "First code version (before any fix round): **1/1 (100%)**" in text
+    assert "| R1-1 (completed) | yes | yes | yes |" in text
+
+
+def test_from_benchmark_refuses_offline_and_missing_results(state, tmp_path):
+    write_results(tmp_path, False, state)
+    with pytest.raises(ValueError, match="not a live run"):
+        agent_trial.from_benchmark("b1", tmp_path)
+    with pytest.raises(ValueError, match="no result file"):
+        agent_trial.from_benchmark("nothing", tmp_path)

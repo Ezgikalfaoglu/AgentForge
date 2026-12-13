@@ -11,6 +11,12 @@ Refused and missing files are kept in `last_check` and written into the bundle n
 orchestrator sends in the code_generated event, so they are visible in the event stream.
 The kept files also get the static safety check (RK-05, services/static_check.py): findings are
 kept in `last_static_check` and added to the notes the same way, as input for the Reviewer.
+
+Live tuning (RK-01), from the official benchmark: before the checks, the kept files get two safe
+repairs (services/code_repair.py): relative imports between root files become absolute imports,
+and text "\\n" written instead of real line breaks is turned back into line breaks, only when that
+makes the file valid. If a file is still not valid Python, the model is asked once more with the
+exact syntax errors. Repairs and the retry are written into the notes.
 If no file is left after the checks, the step fails with a clear message instead of handing an
 empty bundle to QA and the sandbox.
 """
@@ -20,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
 from ..schemas.models import CodeBundle, Design, Requirements, SourceFile, TestRun
+from ..services.code_repair import broken_files, repair_files
 from ..services.static_check import StaticCheckReport, check_files
 from .base import AgentOutputError, BaseAgent, as_payload
 
@@ -116,6 +123,7 @@ class DeveloperAgent(BaseAgent):
         super().__init__(llm)
         self.last_check: OutputCheck | None = None
         self.last_static_check: StaticCheckReport | None = None
+        self.last_repairs_made: list[str] = []
 
     def run(self, requirements: Requirements, design: Design,
             previous: CodeBundle | None = None, failed_run: TestRun | None = None) -> CodeBundle:
@@ -130,13 +138,28 @@ class DeveloperAgent(BaseAgent):
             }
         self.last_check = None
         self.last_static_check = None
+        self.last_repairs_made = []
         bundle: CodeBundle = self.call(payload)
         kept, check = check_bundle(bundle, design)
+        kept, repairs = repair_files(kept, fix_imports=True)
+        broken = broken_files(kept)
+        if broken:  # one more try, with the exact problems
+            repairs.append("asked the model again because of syntax errors in: " + ", ".join(broken))
+            retry = dict(payload, **{"PREVIOUS ANSWER PROBLEMS": {
+                "syntax_errors": broken,
+                "instruction": "Return all files again as valid Python with real line breaks."}})
+            bundle = self.call(retry)
+            kept, check = check_bundle(bundle, design)
+            kept, more = repair_files(kept, fix_imports=True)
+            repairs += more
+        self.last_repairs_made = repairs
         self.last_check = check
         if not kept:
             raise AgentOutputError(
                 "developer: no usable code file in the answer. " + (check.summary() or "The answer had no files."))
         notes = bundle.notes
+        if repairs:
+            notes = (notes + "\n\n" if notes else "") + "Repairs: " + "; ".join(repairs) + "."
         if not check.ok:
             notes = (notes + "\n\n" if notes else "") + "Output check: " + check.summary()
         self.last_static_check = check_files(kept)
