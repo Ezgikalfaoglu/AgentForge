@@ -27,7 +27,7 @@ from ..core.traceability import traceability_warnings
 from ..database import Database
 from ..schemas.models import ProjectRequest, ProjectSession
 from ..services import export, history
-from ..services.project_graph import build_graph
+from ..services.project_graph import GraphModeError, build_graph
 
 router = APIRouter(prefix="/api")
 _live: dict[str, ProjectState] = {}
@@ -115,8 +115,13 @@ async def project_events(session_id: str, request: Request):
 
 
 @router.get("/projects/{session_id}/graph")
-def project_graph(session_id: str):
-    return build_graph(get_state(session_id))
+def project_graph(session_id: str, mode: str = "build", story: str | None = None):
+    """RK-08 modes: build (default, the Build Canopy tree), agents (the agent flow, FS-04),
+    story (one story's chain, needs story=<id>). A wrong mode or story is a 422 with Eda's message."""
+    try:
+        return build_graph(get_state(session_id), mode=mode, story=story)
+    except GraphModeError as exc:
+        raise HTTPException(422, str(exc))
 
 
 @router.get("/projects/{session_id}/code")

@@ -1,11 +1,18 @@
 // The "Details" panel on the right of the workspace. Owner: Nisa (FS-03). Text comes from explainNode.ts.
 // With no node picked it shows the project at a glance, so the panel is never empty.
 import { Fragment } from 'react'
-import { ArrowRight, Check, ClipboardList, FlaskConical, MousePointerClick, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, Check, ClipboardList, Eye, FlaskConical, MousePointerClick, X } from 'lucide-react'
 import type { GraphNode, ProjectGraph } from '../../types/project'
 import { explainNode, projectGlance } from './explainNode'
 
-export function Inspector({ node, graph }: { node: GraphNode | undefined; graph?: ProjectGraph | null }) {
+// Agent flow boxes use the call id as node id, so the observatory can open with that call already picked.
+export const observatoryHref = (projectId: string, callId: string) =>
+  `/observatory/${encodeURIComponent(projectId)}?call=${encodeURIComponent(callId)}`
+
+interface Props { node: GraphNode | undefined; graph?: ProjectGraph | null; projectId?: string }
+
+export function Inspector({ node, graph, projectId }: Props) {
   if (!node) return <Glance graph={graph ?? null} />
   const x = explainNode(node)
   return (
@@ -26,6 +33,11 @@ export function Inspector({ node, graph }: { node: GraphNode | undefined; graph?
         <h3 className="text-[13px] font-extrabold">What this means</h3>
         <p className="text-[13px]">{x.means}</p>
       </div>
+      {node.kind === 'agent' && projectId && (
+        <Link className="btn-secondary justify-center" to={observatoryHref(projectId, node.id)}>
+          <Eye size={17} aria-hidden />Open in Agent observatory
+        </Link>
+      )}
     </aside>
   )
 }

@@ -3,7 +3,9 @@
 // only shortened for the card; the full text is in the tooltip and in the inspector.
 import { memo, type KeyboardEvent } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
-import { AlertCircle, Check, Clock, HelpCircle, MinusCircle, X, type LucideIcon } from 'lucide-react'
+import { AlertCircle, Check, Clock, HelpCircle, Loader2, MinusCircle, RotateCcw, X, type LucideIcon } from 'lucide-react'
+import { agentLook } from '../observatory/agentLook'
+import { formatTokens } from '../observatory/observatoryStats'
 import type { GraphNode } from '../../types/project'
 import { NODE_H, widthOf } from './canopyLayout'
 
@@ -26,6 +28,10 @@ const STATUS: Record<string, { icon: LucideIcon; word: string; tone: Tone }> = {
   not_run: { icon: Clock, word: 'Not run yet', tone: 'gray' },
   approve: { icon: Check, word: 'Approved', tone: 'mint' },
   changes_requested: { icon: AlertCircle, word: 'Changes requested', tone: 'pink' },
+  // agent calls (agent flow)
+  done: { icon: Check, word: 'Done', tone: 'mint' },
+  retried: { icon: RotateCcw, word: 'Retried', tone: 'lemon' },
+  running: { icon: Loader2, word: 'Running', tone: 'gray' },
 }
 const TONE: Record<Tone, string> = {
   mint: 'text-mint-text', peach: 'text-peach-text', lemon: 'text-lemon-text', gray: 'text-ink-muted', pink: 'text-pink-text',
@@ -39,6 +45,9 @@ const BOX: Record<GraphNode['kind'], string> = {
   review: 'bg-pink-tint text-pink-text border-2 border-dashed border-pink',
   agent: 'bg-white text-ink border-2 border-line',
 }
+// Short agent names for the small agent-flow boxes; the full name is in the tooltip and the inspector.
+const AGENT_SHORT: Record<string, string> = { analyst: 'Analyst', architect: 'Architect', developer: 'Developer', qa: 'QA', reviewer: 'Reviewer' }
+
 const KIND_WORD: Record<GraphNode['kind'], string> = {
   request: 'Request', story: 'Story', file: 'File', test: 'Test', run: 'Test run', review: 'Review', agent: 'Agent',
 }
@@ -59,6 +68,7 @@ function textOf(n: GraphNode): string {
     case 'test': return n.label.replace(/^test_/, '').replace(/_/g, ' ')
     case 'run': return n.label.split(' · ').slice(1).join(' · ') || n.label // "Run R1 · 4/6 passed" -> "4/6 passed"
     case 'review': return 'Review'
+    case 'agent': return String(n.data.task ?? n.label)
     default: return n.label
   }
 }
@@ -66,7 +76,11 @@ function textOf(n: GraphNode): string {
 function CanopyNodeView({ data }: NodeProps<CanopyFlowNode>) {
   const { node: n, dimmed, picked, onPick } = data
   const code = codeOf(n)
-  const status = n.status ? STATUS[n.status] : n.kind === 'test' || n.kind === 'story' ? STATUS.not_run : undefined
+  const agent = n.kind === 'agent' ? agentLook(String(n.data.agent ?? '')) : null
+  const statusKey = n.kind === 'agent' && n.status === 'done' && Number(n.data.attempts ?? 1) > 1 ? 'retried' : n.status
+  const status = statusKey ? STATUS[statusKey] : n.kind === 'test' || n.kind === 'story' ? STATUS.not_run : undefined
+  const tokens = agent ? Number(n.data.tokens_in ?? 0) + Number(n.data.tokens_out ?? 0) : 0
+  const AgentIcon = agent?.icon
   const Icon = status?.icon
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(n.id) }
@@ -89,12 +103,15 @@ function CanopyNodeView({ data }: NodeProps<CanopyFlowNode>) {
       <Handle type="target" position={Position.Top} isConnectable={false} className="!opacity-0" />
       <div className={`flex min-w-0 items-center gap-1.5 text-[12.5px] font-bold ${isRequest ? 'justify-center text-[13.5px] font-extrabold' : ''}`}>
         {code && <span className="shrink-0 rounded-md bg-white/70 px-1.5 py-px font-mono text-[11px]">{code}</span>}
+        {agent && AgentIcon && <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md ${agent.tile}`} aria-hidden><AgentIcon size={12} /></span>}
+        {agent && <span className="shrink-0">{AGENT_SHORT[String(n.data.agent)] ?? agent.name} ·</span>}
         <span className={`truncate ${n.kind === 'file' ? 'font-mono' : ''}`}>{textOf(n)}</span>
       </div>
       {status && Icon && (
         <div className={`flex items-center gap-1 text-[11.5px] font-bold ${isRequest ? 'justify-center' : ''} ${TONE[status.tone]}`}>
           <Icon size={13} strokeWidth={2.8} aria-hidden />
           {status.word}
+          {tokens > 0 && <span className="font-semibold text-ink-muted">· {formatTokens(tokens)} tokens</span>}
         </div>
       )}
       <Handle type="source" position={Position.Bottom} isConnectable={false} className="!opacity-0" />
@@ -102,6 +119,15 @@ function CanopyNodeView({ data }: NodeProps<CanopyFlowNode>) {
         <>
           <Handle id="fix-out" type="source" position={Position.Right} isConnectable={false} className="!opacity-0" />
           <Handle id="fix-in" type="target" position={Position.Left} isConnectable={false} className="!opacity-0" />
+        </>
+      )}
+      {n.kind === 'agent' && (
+        // Agent flow lines go sideways on one line of the snake (canopyLayout.sideHandles).
+        <>
+          <Handle id="r-out" type="source" position={Position.Right} isConnectable={false} className="!opacity-0" />
+          <Handle id="l-in" type="target" position={Position.Left} isConnectable={false} className="!opacity-0" />
+          <Handle id="l-out" type="source" position={Position.Left} isConnectable={false} className="!opacity-0" />
+          <Handle id="r-in" type="target" position={Position.Right} isConnectable={false} className="!opacity-0" />
         </>
       )}
     </div>

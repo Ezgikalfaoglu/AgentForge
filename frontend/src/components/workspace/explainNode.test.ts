@@ -48,6 +48,23 @@ describe('FS-03 project at a glance', () => {
   })
 })
 
+describe('FS-04 agent call explanation', () => {
+  it('names the agent, its task, tokens and attempts', () => {
+    const x = explainNode(node('X6', 'agent', { status: 'done', label: 'developer: Fix round 1',
+      data: { agent: 'developer', task: 'Fix round 1', tokens_in: 1200, tokens_out: 800, attempts: 2 } }))
+    expect(x.title).toBe('Fix round 1')
+    expect(x.rows).toContainEqual({ k: 'Agent', v: 'Developer' })
+    expect(x.rows).toContainEqual({ k: 'Status', v: 'done after a retry' })
+    expect(x.rows).toContainEqual({ k: 'Tokens', v: '1200 in · 800 out' })
+    expect(x.means).toContain('Agent observatory')
+  })
+
+  it('shows the error of a failed call', () => {
+    const x = explainNode(node('X3', 'agent', { status: 'failed', data: { agent: 'qa', task: 'Write unit tests', error: 'Budget exceeded' } }))
+    expect(x.rows).toContainEqual({ k: 'Error', v: 'Budget exceeded' })
+  })
+})
+
 describe('FS-03 node explanation', () => {
   it('explains a failing run', () => {
     const r = finished.nodes.find((n) => n.id === 'R1')!

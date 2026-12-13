@@ -8,6 +8,17 @@ const KIND: Record<GraphNode['kind'], string> = {
   test: 'Test', run: 'Test run', review: 'Review',
 }
 
+const AGENT_NAME: Record<string, string> = {
+  analyst: 'Requirements Analyst', architect: 'Architect', developer: 'Developer', qa: 'QA Engineer', reviewer: 'Reviewer', single_agent: 'Single agent',
+}
+const AGENT_DOES: Record<string, string> = {
+  analyst: 'Turned the request into user stories with testable acceptance criteria.',
+  architect: 'Planned the files and interfaces, and which story each file builds.',
+  developer: 'Wrote the code, or fixed it with the failing tests and their output.',
+  qa: 'Wrote pytest tests for the criteria, or ran them in the sandbox.',
+  reviewer: 'Read the final code. It cannot approve while tests fail.',
+}
+
 export function explainNode(n: GraphNode): NodeExplanation {
   const base = { kind: KIND[n.kind], title: n.label }
 
@@ -47,6 +58,20 @@ export function explainNode(n: GraphNode): NodeExplanation {
     case 'review':
       return { ...base, rows: [{ k: 'Verdict', v: n.status ?? '–' }],
         means: n.status === 'approve' ? 'The Reviewer approved the final code. It can only approve when all tests pass.' : 'The Reviewer asked for changes to the code.' }
+
+    case 'agent': {
+      const agent = String(n.data.agent ?? '')
+      const attempts = Number(n.data.attempts ?? 1)
+      const rows = [
+        { k: 'Agent', v: AGENT_NAME[agent] ?? agent },
+        { k: 'Status', v: n.status === 'done' && attempts > 1 ? 'done after a retry' : n.status ?? '–' },
+        { k: 'Tokens', v: `${Number(n.data.tokens_in ?? 0)} in · ${Number(n.data.tokens_out ?? 0)} out` },
+        { k: 'Attempts', v: String(attempts) },
+      ]
+      if (n.data.error) rows.push({ k: 'Error', v: String(n.data.error) })
+      return { ...base, title: String(n.data.task ?? n.label), rows,
+        means: `${AGENT_DOES[agent] ?? 'One step of the team.'} The Agent observatory shows its full input and output.` }
+    }
 
     default:
       return { ...base, rows: [], means: '' }

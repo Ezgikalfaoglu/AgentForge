@@ -10,7 +10,7 @@ import { Inspector } from '../components/workspace/Inspector'
 import { StepProgress } from '../components/workspace/StepProgress'
 import { ActivityFeed } from '../components/workspace/ActivityFeed'
 import { buildSteps } from '../components/workspace/buildSteps'
-import { BuildCanopy } from '../components/graph/BuildCanopy'
+import { BuildCanopy, type GraphMode } from '../components/graph/BuildCanopy'
 import { ProjectPicker } from '../components/observatory/ProjectPicker'
 import type { ProjectGraph } from '../types/project'
 
@@ -27,6 +27,8 @@ export default function ProjectWorkspace() {
 function Workspace({ id }: { id: string }) {
   const { events, done, connection, runLabel } = useProjectEvents(id)
   const [graph, setGraph] = useState<ProjectGraph | null>(null)
+  const [flow, setFlow] = useState<ProjectGraph | null>(null)
+  const [mode, setMode] = useState<GraphMode>('build')
   const [selected, setSelected] = useState<string | null>(null)
   const [missing, setMissing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -42,9 +44,13 @@ function Workspace({ id }: { id: string }) {
   // The graph follows the events. Past events are replayed on open, so reloads are grouped:
   // one request after the events stop arriving, not one per event.
   useEffect(() => {
-    const t = window.setTimeout(() => { api.graph(id).then(setGraph).catch(() => undefined) }, events.length === 0 ? 0 : 300)
+    const t = window.setTimeout(() => {
+      api.graph(id).then(setGraph).catch(() => undefined)
+      // The agent flow is loaded only while its tab is open (FS-04, RK-08 mode=agents).
+      if (mode === 'agents') api.graph(id, 'agents').then(setFlow).catch(() => undefined)
+    }, events.length === 0 ? 0 : 300)
     return () => window.clearTimeout(t)
-  }, [id, events.length])
+  }, [id, events.length, mode])
 
   if (missing) {
     return (
@@ -56,7 +62,7 @@ function Workspace({ id }: { id: string }) {
     )
   }
 
-  const node = graph?.nodes.find((n) => n.id === selected)
+  const node = (mode === 'agents' ? flow : graph)?.nodes.find((n) => n.id === selected)
   const started = events.find((e) => e.type === 'project_started')
   const request = (started?.payload.description as string | undefined) ?? ''
   const steps = buildSteps(events)
@@ -80,8 +86,8 @@ function Workspace({ id }: { id: string }) {
       {/* 1280 px: narrower side panels; from 1400 px the widths of the design. minmax(0,1fr) lets the graph shrink. */}
       <div className="grid grid-cols-[240px_minmax(0,1fr)_260px] gap-4 min-[1400px]:grid-cols-[280px_minmax(0,1fr)_300px]">
         <ActivityFeed events={events} />
-        <div className="card p-2">{graph ? <BuildCanopy graph={graph} onSelect={setSelected} /> : <p className="help p-6">Waiting for the first event…</p>}</div>
-        <Inspector node={node} graph={graph} />
+        <div className="card p-2">{graph ? <BuildCanopy graph={graph} flow={flow} mode={mode} onModeChange={setMode} onSelect={setSelected} /> : <p className="help p-6">Waiting for the first event…</p>}</div>
+        <Inspector node={node} graph={graph} projectId={id} />
       </div>
     </section>
   )
