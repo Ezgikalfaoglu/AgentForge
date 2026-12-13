@@ -10,7 +10,7 @@ Models: `backend/schemas/models.py` (Python) = `frontend/src/types/project.ts` (
 | GET | `/projects/history?q=&status=&favorite=` | project rows | ready (search: AF-02) |
 | GET | `/projects/{id}` | `{session, requirements, design, executions, fix_rounds, token_budget, counts}`. `token_budget` is the token limit for the project's mode (Quick or Deep, from `.env`) | ready |
 | GET | `/projects/{id}/events` | Server-Sent Events, replays past events first | ready |
-| GET | `/projects/{id}/graph` | `ProjectGraph` built from the state | ready (modes: RK-08) |
+| GET | `/projects/{id}/graph?mode=build\|agents\|story&story=` | `ProjectGraph` built from the state. `build` (default): the build tree; `agents`: every agent call in order (agent flow, FS-04); `story`: one story's chain, needs `story=<id>`. Every node has `data.layer`. `422` unknown mode or story (RK-08) | ready |
 | GET | `/projects/{id}/code?version=` | `{versions, code, tests}`; `409` until code exists; `404` for a version that does not exist | ready |
 | GET | `/projects/{id}/tests` | `{runs, fix_rounds, stop_reason}` | ready |
 | GET | `/projects/{id}/traceability` | `StoryTrace[]` | ready |

@@ -80,7 +80,8 @@ export const api = {
   startProject: (req: ProjectRequest) => call<{ id: string; run_label: string }>('/projects', { method: 'POST', body: JSON.stringify(req) }),
   history: (q = '') => call<Array<Pick<ProjectSession, 'id' | 'title' | 'status' | 'run_label' | 'favorite' | 'created_at' | 'updated_at'>>>(`/projects/history?q=${encodeURIComponent(q)}`),
   project: (id: string) => call<ProjectSummary>(`/projects/${id}`),
-  graph: (id: string) => call<ProjectGraph>(`/projects/${id}/graph`),
+  /** build: the Build Canopy tree; agents: every agent call in order (RK-08 modes). */
+  graph: (id: string, mode: 'build' | 'agents' = 'build') => call<ProjectGraph>(`/projects/${id}/graph${mode === 'build' ? '' : `?mode=${mode}`}`),
   code: (id: string, version?: number) => call<{ versions: number; code: CodeBundle; tests: TestBundle | null }>(`/projects/${id}/code${version ? `?version=${version}` : ''}`),
   tests: (id: string) => call<{ runs: TestRun[]; fix_rounds: number; stop_reason: string | null }>(`/projects/${id}/tests`),
   traceability: (id: string) => call<StoryTrace[]>(`/projects/${id}/traceability`),

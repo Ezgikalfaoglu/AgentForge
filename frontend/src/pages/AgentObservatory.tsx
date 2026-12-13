@@ -1,7 +1,7 @@
 // Agent observatory. Owner: Nisa (FS-07). Design: /design/09-observatory.png
 // Every value comes from GET /projects/{id} (executions, session.tokens_used, token_budget).
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { PageQuestion } from '../components/common/PageQuestion'
 import { Download, Eye } from 'lucide-react'
 import { api, type ProjectSummary } from '../services/api'
@@ -25,7 +25,9 @@ function Observatory({ id }: { id: string }) {
   const { events, connection, runLabel } = useProjectEvents(id)
   const [summary, setSummary] = useState<ProjectSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [selectedId, setSelectedId] = useState<string | undefined>()
+  // ?call=<id> (from the workspace's agent flow) opens with that call picked; an unknown id falls back to the last call.
+  const [params] = useSearchParams()
+  const [selectedId, setSelectedId] = useState<string | undefined>(() => params.get('call') ?? undefined)
 
   // Load again when calls start or finish, so a running project updates by itself. Past events are
   // replayed on open, so reloads are grouped: one request after the events stop arriving (FS-10, known issue #9).

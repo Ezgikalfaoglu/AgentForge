@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GraphEdge, GraphNode, ProjectGraph } from '../../types/project'
-import { bridgeEdges, chainOf } from './chain'
+import { bridgeEdges, chainOf, neighbours } from './chain'
 
 const node = (id: string, kind: GraphNode['kind']): GraphNode => ({ id, kind, label: id, data: {} })
 const edge = (source: string, target: string, kind: string): GraphEdge => ({ id: `${source}->${target}`, source, target, kind })
@@ -111,5 +111,21 @@ describe('FS-04 short-cut lines for hidden kinds', () => {
     const c = chainOf(tree, 't_404')
     expect(c.nodes.has('REQ')).toBe(true)
     expect(c.edges.has('REQ~>t_404')).toBe(true)
+  })
+})
+
+describe('FS-04 agent flow picking', () => {
+  const flow: ProjectGraph = {
+    nodes: [node('REQ', 'request'), node('X1', 'agent'), node('X2', 'agent'), node('X3', 'agent')],
+    edges: [edge('REQ', 'X1', 'generates'), edge('X1', 'X2', 'generates'), edge('X2', 'X3', 'runs')],
+  }
+  it('lights the picked call and the hand-overs right before and after it', () => {
+    const c = neighbours(flow, 'X2')
+    expect(sorted(c.nodes)).toEqual(['X1', 'X2', 'X3'])
+    expect(sorted(c.edges)).toEqual(['X1->X2', 'X2->X3'])
+  })
+  it('is empty without a pick', () => {
+    expect(neighbours(flow, null).nodes.size).toBe(0)
+    expect(neighbours(flow, 'nope').nodes.size).toBe(0)
   })
 })

@@ -20,6 +20,8 @@ export const GAP_X = 16
 export const GAP_Y = 44
 export const MAX_PER_LINE = 5
 export const READABLE_ZOOM = 0.65
+/** Agent boxes in the agent flow are a bit wider: they show the agent and its task. */
+export const FLOW_W = 200
 
 export interface Point { x: number; y: number }
 
@@ -28,13 +30,13 @@ export function isTreeKind(kind: string): kind is TreeKind {
 }
 
 export function widthOf(kind: string): number {
-  return kind === 'request' ? REQUEST_W : NODE_W
+  return kind === 'request' ? REQUEST_W : kind === 'agent' ? FLOW_W : NODE_W
 }
 
 /** How many nodes fit side by side in a panel of this width at a readable zoom (3 to 8). */
-export function perLineFor(panelWidth: number): number {
+export function perLineFor(panelWidth: number, nodeW = NODE_W): number {
   if (!(panelWidth > 0)) return MAX_PER_LINE
-  const n = Math.floor((panelWidth / READABLE_ZOOM + GAP_X) / (NODE_W + GAP_X))
+  const n = Math.floor((panelWidth / READABLE_ZOOM + GAP_X) / (nodeW + GAP_X))
   return Math.min(8, Math.max(3, n))
 }
 
@@ -85,4 +87,41 @@ function sortByParents(row: GraphNode[], parents: Map<string, string[]>, rank: M
     .map((n, i) => ({ n, i, s: score(n, i) }))
     .sort((a, b) => a.s - b.s || a.i - b.i) // ties keep the backend order, so the layout is stable
     .map((x) => x.n)
+}
+
+/**
+ * Agent flow layout (FS-04, RK-08 "agents" mode): the request alone on top, then every agent call in
+ * the order it ran (data.layer), as a snake: left to right, the next line right to left, and so on.
+ * Consecutive calls are always next to each other or right below, so no line has to cross the graph.
+ */
+export function layoutFlow(graph: ProjectGraph, perLine = MAX_PER_LINE): Map<string, Point> {
+  const pos = new Map<string, Point>()
+  const request = graph.nodes.find((n) => n.kind === 'request')
+  const calls = graph.nodes
+    .map((n, i) => ({ n, i }))
+    .filter(({ n }) => n.kind !== 'request')
+    .sort((a, b) => Number(a.n.data.layer ?? a.i) - Number(b.n.data.layer ?? b.i) || a.i - b.i)
+    .map(({ n }) => n)
+  let y = 0
+  if (request) {
+    pos.set(request.id, { x: -REQUEST_W / 2, y })
+    y += NODE_H + GAP_Y
+  }
+  const cols = Math.max(1, Math.min(perLine, calls.length))
+  const left = -(cols * FLOW_W + (cols - 1) * GAP_X) / 2
+  calls.forEach((n, i) => {
+    const line = Math.floor(i / cols)
+    const j = i % cols
+    const col = line % 2 === 0 ? j : cols - 1 - j
+    pos.set(n.id, { x: left + col * (FLOW_W + GAP_X), y: y + line * (NODE_H + GAP_Y) })
+  })
+  return pos
+}
+
+export type SideHandles = { sourceHandle: string; targetHandle: string } | undefined
+
+/** Which sides a line between two boxes uses: sideways when they are on one line, else bottom to top. */
+export function sideHandles(from: Point | undefined, to: Point | undefined): SideHandles {
+  if (!from || !to || from.y !== to.y) return undefined
+  return to.x > from.x ? { sourceHandle: 'r-out', targetHandle: 'l-in' } : { sourceHandle: 'l-out', targetHandle: 'r-in' }
 }

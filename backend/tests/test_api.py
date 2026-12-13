@@ -382,3 +382,35 @@ def test_benchmark_summary_refuses_offline_files_and_unknown_runs(api, monkeypat
     assert client.get("/api/benchmark/bench_off/summary").status_code == 422
     assert client.get("/api/benchmark/nothing/summary").status_code == 404
     assert client.get("/api/benchmark/" + "x" * 65 + "/summary").status_code == 422
+
+
+# ---- FS-04: graph modes from RK-08 ----------------------------------------------------------------
+def test_graph_agent_flow_lists_every_agent_call_in_order(api):
+    client, sid = api
+    g = client.get(f"/api/projects/{sid}/graph", params={"mode": "agents"}).json()
+    agents = [n for n in g["nodes"] if n["kind"] == "agent"]
+    calls = client.get(f"/api/projects/{sid}").json()["executions"]
+    assert [n["id"] for n in agents] == [c["id"] for c in calls]
+    assert g["nodes"][0]["kind"] == "request"
+    assert {e["kind"] for e in g["edges"]} >= {"generates", "runs", "reviews"}
+
+
+def test_graph_default_mode_is_still_the_build_tree(api):
+    client, sid = api
+    plain = client.get(f"/api/projects/{sid}/graph").json()
+    build = client.get(f"/api/projects/{sid}/graph", params={"mode": "build"}).json()
+    assert plain == build and not any(n["kind"] == "agent" for n in plain["nodes"])
+
+
+def test_graph_story_mode_keeps_one_chain(api):
+    client, sid = api
+    story = next(n["id"] for n in client.get(f"/api/projects/{sid}/graph").json()["nodes"] if n["kind"] == "story")
+    g = client.get(f"/api/projects/{sid}/graph", params={"mode": "story", "story": story}).json()
+    assert [n["id"] for n in g["nodes"] if n["kind"] == "story"] == [story]
+
+
+@pytest.mark.parametrize("params", [{"mode": "nope"}, {"mode": "story"}, {"mode": "story", "story": "US-99"}])
+def test_graph_wrong_mode_or_story_is_422(api, params):
+    client, sid = api
+    r = client.get(f"/api/projects/{sid}/graph", params=params)
+    assert r.status_code == 422 and r.json()["detail"]
