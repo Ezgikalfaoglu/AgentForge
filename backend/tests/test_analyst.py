@@ -251,3 +251,48 @@ def test_analyst_prompt_requires_testable_criteria():
     assert "json" in prompt
 
     assert llm.calls == 0
+
+
+def test_required_interface_is_preserved_when_model_omits_it():
+    contract = (
+        "Required interface (file and function names must match exactly):\n"
+        "File: `widget.py` in the project root.\n"
+        "- `create(name: str = 'x') -> Widget`"
+    )
+    request = ProjectRequest(
+        description="Build a widget.\n\n" + contract
+    )
+    llm = FakeLLM([json.dumps(valid_payload())])
+
+    result = AnalystAgent(llm).run(request)
+
+    assert contract in result.assumptions
+    assert result.assumptions[-1] == contract
+    assert llm.calls == 1
+
+
+def test_required_interface_is_not_duplicated():
+    contract = (
+        "Required interface (file and function names must match exactly):\n"
+        "File: `widget.py` in the project root."
+    )
+    payload = valid_payload()
+    payload["assumptions"].append(contract)
+    request = ProjectRequest(description="Build a widget.\n\n" + contract)
+    llm = FakeLLM([json.dumps(payload)])
+
+    result = AnalystAgent(llm).run(request)
+
+    assert result.assumptions.count(contract) == 1
+    assert llm.calls == 1
+
+
+def test_normal_request_assumptions_remain_unchanged():
+    payload = valid_payload()
+    request = ProjectRequest(description="Build a simple calculator module.")
+    llm = FakeLLM([json.dumps(payload)])
+
+    result = AnalystAgent(llm).run(request)
+
+    assert result.assumptions == payload["assumptions"]
+    assert llm.calls == 1

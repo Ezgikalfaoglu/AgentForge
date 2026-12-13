@@ -9,10 +9,11 @@ import json
 
 import pytest
 
+from backend.agents.analyst import AnalystAgent
 from backend.agents.architect import ArchitectAgent
 from backend.agents.base import AgentOutputError
 from backend.core.llm import LLMResponse
-from backend.schemas.models import Design, Requirements
+from backend.schemas.models import Design, ProjectRequest, Requirements
 
 
 class FakeLLM:
@@ -374,6 +375,8 @@ def test_architect_prompt_contains_required_rules():
     assert "user story" in prompt
     assert "signature or endpoint" in prompt
     assert "json" in prompt
+    assert "exact path" in prompt
+    assert "module-level function" in prompt
 
     assert llm.calls == 0
 
@@ -699,6 +702,164 @@ def test_mixed_state_requires_shared_reset(
         agent.run(bank_requirements)
 
     assert llm.calls == 2
+
+
+def requirements_with_required_file(filename="widget.py"):
+    contract = (
+        "Required interface (file and function names must match exactly):\n"
+        f"File: `{filename}` in the project root.\n"
+        "- `create(name: str = 'x') -> Widget`"
+    )
+    base = requirements.__wrapped__()
+    return base.model_copy(
+        update={"assumptions": [*base.assumptions, contract]}
+    )
+
+
+def test_architect_accepts_exact_required_file():
+    reqs = requirements_with_required_file()
+    payload = valid_design()
+    payload["files"][0]["path"] = "widget.py"
+    llm = FakeLLM([json.dumps(payload)])
+
+    result = ArchitectAgent(llm).run(reqs)
+
+    assert "widget.py" in [file.path for file in result.files]
+    assert llm.calls == 1
+
+
+def test_architect_retries_when_required_file_is_missing():
+    reqs = requirements_with_required_file()
+    llm = FakeLLM([
+        json.dumps(valid_design()),
+        json.dumps({**valid_design(), "files": [
+            {**valid_design()["files"][0], "path": "widget.py"},
+            *valid_design()["files"][1:],
+        ]}),
+    ])
+
+    result = ArchitectAgent(llm).run(reqs)
+
+    assert "widget.py" in [file.path for file in result.files]
+    assert llm.calls == 2
+
+
+def test_architect_rejects_missing_required_file_after_retry():
+    reqs = requirements_with_required_file()
+    llm = FakeLLM([json.dumps(valid_design()), json.dumps(valid_design())])
+    agent = ArchitectAgent(llm)
+
+    with pytest.raises(AgentOutputError, match="required application file"):
+        agent.run(reqs)
+
+    assert llm.calls == 2
+    assert agent.last_attempts == 2
+
+
+def test_required_file_is_derived_from_contract_declaration():
+    reqs = requirements_with_required_file("computed_name.py")
+    payload = valid_design()
+    payload["files"][0]["path"] = "computed_name.py"
+    llm = FakeLLM([json.dumps(payload)])
+
+    result = ArchitectAgent(llm).run(reqs)
+
+    assert "computed_name.py" in [file.path for file in result.files]
+    assert llm.calls == 1
+
+
+def test_python_example_does_not_become_a_required_file():
+    base = requirements.__wrapped__()
+    reqs = base.model_copy(update={
+        "assumptions": [
+            *base.assumptions,
+            "Required interface (file and function names must match exactly):\n"
+            "Example: `widget.py` might contain create().",
+        ]
+    })
+    llm = FakeLLM([json.dumps(valid_design())])
+
+    result = ArchitectAgent(llm).run(reqs)
+
+    assert isinstance(result, Design)
+    assert "widget.py" not in [file.path for file in result.files]
+    assert llm.calls == 1
+
+
+def test_preserved_memory_contract_accepts_declared_reset():
+    base = requirements.__wrapped__()
+    contract = (
+        "Required interface (file and function names must match exactly):\n"
+        "File: `library_api.py` in the project root.\n"
+        "`reset()`: removes every book (storage is in memory)."
+    )
+    reqs = base.model_copy(
+        update={"assumptions": [*base.assumptions, contract]}
+    )
+    payload = valid_design()
+    payload["files"][0]["path"] = "library_api.py"
+    payload["interfaces"].append("library_api.reset() -> None")
+    llm = FakeLLM([json.dumps(payload)])
+
+    result = ArchitectAgent(llm).run(reqs)
+
+    assert "library_api.py" in [file.path for file in result.files]
+    assert llm.calls == 1
+
+
+def test_preserved_memory_contract_still_requires_reset():
+    base = requirements.__wrapped__()
+    contract = (
+        "Required interface (file and function names must match exactly):\n"
+        "File: `library_api.py` in the project root.\n"
+        "Storage is in memory; `reset()` removes every book."
+    )
+    reqs = base.model_copy(
+        update={"assumptions": [*base.assumptions, contract]}
+    )
+    payload = valid_design()
+    payload["files"][0]["path"] = "library_api.py"
+    payload["interfaces"] = [
+        interface for interface in payload["interfaces"]
+        if "reset" not in interface
+    ]
+    llm = FakeLLM([json.dumps(payload), json.dumps(payload)])
+    agent = ArchitectAgent(llm)
+
+    with pytest.raises(AgentOutputError, match="Shared in-memory state"):
+        agent.run(reqs)
+
+    assert llm.calls == 2
+
+
+def test_benchmark_request_preserves_and_enforces_interface_end_to_end():
+    contract = (
+        "Required interface (file and function names must match exactly):\n"
+        "File: `inventory.py` in the project root.\n"
+        "- `quantity(item: str) -> int`"
+    )
+    request = ProjectRequest(description="Build an inventory.\n\n" + contract)
+    analyst_payload = requirements.__wrapped__().model_dump(mode="json")
+    analyst_llm = FakeLLM([json.dumps(analyst_payload)])
+
+    analyzed = AnalystAgent(analyst_llm).run(request)
+
+    assert contract in analyzed.assumptions
+    assert all("inventory.py" not in assumption
+               for assumption in analyst_payload["assumptions"])
+
+    missing_file_design = valid_design()
+    required_file_design = valid_design()
+    required_file_design["files"][0]["path"] = "inventory.py"
+    architect_llm = FakeLLM([
+        json.dumps(missing_file_design),
+        json.dumps(required_file_design),
+    ])
+
+    design = ArchitectAgent(architect_llm).run(analyzed)
+
+    assert "inventory.py" in [file.path for file in design.files]
+    assert architect_llm.calls == 2
 
 
 def test_instance_reset_cannot_replace_shared_reset(

@@ -42,6 +42,14 @@ def factory(llm):
     return lambda settings: llm
 
 
+@pytest.fixture(autouse=True)
+def no_reference_interfaces(tmp_path_factory, monkeypatch):
+    """These tests check the runner, not the benchmark data. The offline answers are a fixed to-do API,
+    so the real interfaces of evaluation/reference_tests (another file name for every request) would make
+    the agents refuse them. Interfaces are tested on their own below, with their own folder."""
+    monkeypatch.setattr(runner, "REFERENCE_TESTS", tmp_path_factory.mktemp("no_reference_tests"))
+
+
 async def bench(tmp_path, llm=None, run_id="b1", requests=("R1", "R2"), runs=1, **kw):
     kw.setdefault("allow_offline", True)
     kw.setdefault("settings", Settings(mode="offline", db_path=str(tmp_path / "x.db")))
