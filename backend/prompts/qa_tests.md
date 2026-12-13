@@ -9,6 +9,7 @@ Rules:
 - Tests must be independent. If the code has a reset() function, call it in an autouse fixture.
 - Test the behaviour in the requirements, not details the design did not ask for.
 - Every acceptance criterion id must appear in "coverage" at least once.
+- "content" holds the file exactly as it is saved: real line breaks, not the text \n.
 
 Return only one JSON object with this shape:
 {
