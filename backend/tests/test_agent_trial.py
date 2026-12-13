@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from backend.benchmark import agent_trial
+from backend.benchmark import agent_trial, runner
 from backend.config import Settings
 from backend.core.llm import OfflineLLM
 from backend.core.state import ProjectState
@@ -19,23 +19,29 @@ def offline(_settings):
     return OfflineLLM()
 
 
+@pytest.fixture(autouse=True)
+def no_reference_interfaces(tmp_path_factory, monkeypatch):
+    """These tests check the trial script, not the benchmark data. The offline answers are a fixed to-do
+    API, so the real interfaces of evaluation/reference_tests (another file name for every request) would
+    make the agents refuse them. Same approach as test_benchmark_runner (CA-10)."""
+    monkeypatch.setattr(runner, "REFERENCE_TESTS", tmp_path_factory.mktemp("no_reference_tests"))
+
+
 @pytest.fixture
 def offline_settings(tmp_path):
     return Settings(mode="offline", db_path=str(tmp_path / "t.db"))
 
 
 async def test_trial_measures_every_request(offline_settings, tmp_path):
-    # The fixed offline answers build the to-do API, which matches R1's interface only (other requests
-    # are refused by the Architect's interface check, as they should be).
-    rows = await agent_trial.run_trial(["R1"], offline_settings, llm_factory=offline,
+    rows = await agent_trial.run_trial(["R1", "R2"], offline_settings, llm_factory=offline,
                                        states_dir=tmp_path / "states")
-    assert [r.request_id for r in rows] == ["R1"]
+    assert [r.request_id for r in rows] == ["R1", "R2"]
     for r in rows:
         assert r.status == "completed"
         assert r.imports_ok is True
         assert r.criteria_total > 0 and r.criteria_with_test == r.criteria_total
         assert r.first_run_pass_rate is not None and r.tokens_used > 0
-    assert sorted(p.name for p in (tmp_path / "states").iterdir()) == ["R1.json"]
+    assert sorted(p.name for p in (tmp_path / "states").iterdir()) == ["R1.json", "R2.json"]
 
 
 async def test_trial_projects_stay_out_of_the_library(offline_settings, tmp_path):
