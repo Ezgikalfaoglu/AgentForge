@@ -13,6 +13,11 @@ from ..schemas.models import ProjectRequest, Requirements
 from .base import BaseAgent, fence
 
 
+INTERFACE_MARKER = (
+    "Required interface (file and function names must match exactly):"
+)
+
+
 class AnalystRequirements(Requirements):
     """Analyst-specific validation without changing shared contracts."""
 
@@ -77,4 +82,20 @@ class AnalystAgent(BaseAgent):
             output_model=AnalystRequirements,
         )
 
-        return Requirements.model_validate(out.model_dump())
+        result = Requirements.model_validate(out.model_dump())
+
+        description = request.description or ""
+        marker_index = description.find(INTERFACE_MARKER)
+        if marker_index < 0:
+            return result
+
+        # The marked contract is specification data. Preserve it byte for byte
+        # (within the request string) and never interpret its contents here.
+        interface_section = description[marker_index:]
+        if not any(
+            interface_section in assumption
+            for assumption in result.assumptions
+        ):
+            result.assumptions.append(interface_section)
+
+        return result
