@@ -14,6 +14,8 @@ import {
   AlertCircle,
 } from 'lucide-react'
 
+import { Link } from 'react-router-dom'
+
 import { api } from '../../services/api'
 import { Tag } from '../common/Tag'
 import { computeDiff } from './codeDiff'
@@ -466,6 +468,20 @@ export function VersionedCodeViewer({
               </ul>
 
             </div>
+
+          )}
+
+
+          {/* Opens the workspace with this file picked in the Build Canopy */}
+
+          {selectedFile && (
+
+            <Link
+              to={`/workspace/${projectId}?node=${encodeURIComponent(selectedFile.path)}`}
+              className="block w-fit text-xs font-bold text-indigo-text hover:underline"
+            >
+              Show in canopy
+            </Link>
 
           )}
 

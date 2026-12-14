@@ -1,6 +1,6 @@
 // Live project workspace. Owner: Nisa (FS-03, FS-04, FS-05, FS-06 link, FS-10 states). Design: /design/05-workspace.png
 import { useEffect, useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, useSearchParams, Link } from 'react-router-dom'
 import { Sprout } from 'lucide-react'
 import { PageQuestion } from '../components/common/PageQuestion'
 import { api, ApiError } from '../services/api'
@@ -29,7 +29,9 @@ function Workspace({ id }: { id: string }) {
   const [graph, setGraph] = useState<ProjectGraph | null>(null)
   const [flow, setFlow] = useState<ProjectGraph | null>(null)
   const [mode, setMode] = useState<GraphMode>('build')
-  const [selected, setSelected] = useState<string | null>(null)
+  // ?node=<id> (from Delivery's "Show in canopy", GA-08) opens with that node picked.
+  const [params] = useSearchParams()
+  const [selected, setSelected] = useState<string | null>(() => params.get('node'))
   const [missing, setMissing] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -86,7 +88,7 @@ function Workspace({ id }: { id: string }) {
       {/* 1280 px: narrower side panels; from 1400 px the widths of the design. minmax(0,1fr) lets the graph shrink. */}
       <div className="grid grid-cols-[240px_minmax(0,1fr)_260px] gap-4 min-[1400px]:grid-cols-[280px_minmax(0,1fr)_300px]">
         <ActivityFeed events={events} />
-        <div className="card p-2">{graph ? <BuildCanopy graph={graph} flow={flow} mode={mode} onModeChange={setMode} onSelect={setSelected} /> : <p className="help p-6">Waiting for the first event…</p>}</div>
+        <div className="card p-2">{graph ? <BuildCanopy graph={graph} flow={flow} mode={mode} onModeChange={setMode} onSelect={setSelected} initialPick={selected} /> : <p className="help p-6">Waiting for the first event…</p>}</div>
         <Inspector node={node} graph={graph} projectId={id} />
       </div>
     </section>
