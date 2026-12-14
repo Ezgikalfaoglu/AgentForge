@@ -71,11 +71,13 @@ interface Props {
   mode?: GraphMode
   onModeChange?: (mode: GraphMode) => void
   onSelect?: (id: string | null) => void
+  /** Node picked when the graph first appears, e.g. a file opened from Delivery with ?node= (GA-08). */
+  initialPick?: string | null
 }
 
-export function BuildCanopy({ graph, flow = null, mode = 'build', onModeChange, onSelect }: Props) {
+export function BuildCanopy({ graph, flow = null, mode = 'build', onModeChange, onSelect, initialPick = null }: Props) {
   const agents = mode === 'agents'
-  const [picked, setPicked] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string | null>(initialPick)
   const [hidden, setHidden] = useState<Set<Filterable>>(new Set())
 
   const tree: ProjectGraph = useMemo(() => {
