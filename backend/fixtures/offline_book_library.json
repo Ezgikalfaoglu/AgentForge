@@ -1,0 +1,244 @@
+{
+  "_note": "Offline demo only. Fixed answers for the request below, taken from a real live run of the benchmark request R4 (bench_quick, openai/gpt-oss-120b, team run 2; baseline run 1). The first code version has two bugs added on purpose (no duplicate-ISBN check, empty fields accepted), so the demo shows a failing run, one fix round and a passing run. Never shown as live results.",
+  "request": "Build a REST API for a book library: add a book, list books, find a book by ISBN.",
+  "match": [
+    "book"
+  ],
+  "analyst": {
+    "summary": "A FastAPI library API with in\u2011memory storage supporting adding, listing, retrieving books by ISBN and a reset function.",
+    "assumptions": [
+      "Books are stored in a module\u2011level list in memory; the list is cleared by calling reset().",
+      "ISBN comparison is case\u2011sensitive and must be unique across stored books.",
+      "A book JSON object must contain non\u2011empty string fields \"isbn\", \"title\", and \"author\"; FastAPI/Pydantic validation will produce a 422 response for missing or empty fields.",
+      "When a duplicate ISBN is posted, the endpoint returns HTTP 409 with a generic conflict error message.",
+      "The GET /books endpoint returns books in the exact order they were added.",
+      "The reset() function is not exposed as an HTTP endpoint but can be called directly in tests to clear state."
+    ],
+    "stories": [
+      {
+        "id": "US-1",
+        "story": "As a client, I want to add a new book via POST /books so that it is stored in the library.",
+        "acceptance_criteria": [
+          {
+            "id": "US-1.1",
+            "text": "Given a POST request to /books with JSON {\"isbn\":\"1234567890\",\"title\":\"Test Book\",\"author\":\"Alice\"} and no existing book with that ISBN, the API returns status 201 and response body {\"isbn\":\"1234567890\",\"title\":\"Test Book\",\"author\":\"Alice\"}."
+          },
+          {
+            "id": "US-1.2",
+            "text": "After the successful POST in US-1.1, a subsequent GET request to /books returns status 200 and a JSON list whose first element equals {\"isbn\":\"1234567890\",\"title\":\"Test Book\",\"author\":\"Alice\"}."
+          }
+        ]
+      },
+      {
+        "id": "US-2",
+        "story": "As a client, I want to be prevented from adding a book with an ISBN that already exists so that data integrity is maintained.",
+        "acceptance_criteria": [
+          {
+            "id": "US-2.1",
+            "text": "Given a book with ISBN \"1234567890\" already stored, when a POST request to /books is made with JSON {\"isbn\":\"1234567890\",\"title\":\"Another Title\",\"author\":\"Bob\"}, the API returns status 409."
+          }
+        ]
+      },
+      {
+        "id": "US-3",
+        "story": "As a client, I want the API to reject books with missing or empty fields so that only complete records are stored.",
+        "acceptance_criteria": [
+          {
+            "id": "US-3.1",
+            "text": "Given a POST request to /books with JSON {\"isbn\":\"9876543210\",\"author\":\"Carol\"} (missing \"title\"), the API returns status 422."
+          },
+          {
+            "id": "US-3.2",
+            "text": "Given a POST request to /books with JSON {\"isbn\":\"9876543210\",\"title\":\"Empty Author\",\"author\":\"\"} (empty \"author\"), the API returns status 422."
+          }
+        ]
+      },
+      {
+        "id": "US-4",
+        "story": "As a client, I want to retrieve all books in the order they were added via GET /books so that I can view the library catalog.",
+        "acceptance_criteria": [
+          {
+            "id": "US-4.1",
+            "text": "Given two successful POSTs adding Book A {\"isbn\":\"111\",\"title\":\"A\",\"author\":\"A1\"} then Book B {\"isbn\":\"222\",\"title\":\"B\",\"author\":\"B1\"}, a GET request to /books returns status 200 and JSON list [{\"isbn\":\"111\",\"title\":\"A\",\"author\":\"A1\"},{\"isbn\":\"222\",\"title\":\"B\",\"author\":\"B1\"}]."
+          }
+        ]
+      },
+      {
+        "id": "US-5",
+        "story": "As a client, I want to retrieve a specific book by its ISBN via GET /books/{isbn} so that I can view its details.",
+        "acceptance_criteria": [
+          {
+            "id": "US-5.1",
+            "text": "Given a stored book with ISBN \"555\" and details {\"isbn\":\"555\",\"title\":\"Mid Book\",\"author\":\"Mid Author\"}, a GET request to /books/555 returns status 200 and body {\"isbn\":\"555\",\"title\":\"Mid Book\",\"author\":\"Mid Author\"}."
+          },
+          {
+            "id": "US-5.2",
+            "text": "Given no book with ISBN \"999\", a GET request to /books/999 returns status 404."
+          }
+        ]
+      },
+      {
+        "id": "US-6",
+        "story": "As a test harness, I want to call reset() to clear all stored books so that each test can start with a clean state.",
+        "acceptance_criteria": [
+          {
+            "id": "US-6.1",
+            "text": "Given the library contains at least one book, when the function reset() is invoked, a subsequent GET request to /books returns status 200 and an empty JSON list []."
+          }
+        ]
+      }
+    ]
+  },
+  "architect": {
+    "components": [
+      "Application logic",
+      "Input validation"
+    ],
+    "files": [
+      {
+        "path": "library_api.py",
+        "purpose": "FastAPI library API with in\u2011memory storage and reset function",
+        "stories": [
+          "US-1",
+          "US-2",
+          "US-3",
+          "US-4",
+          "US-5",
+          "US-6"
+        ]
+      },
+      {
+        "path": "models.py",
+        "purpose": "Pydantic models for book validation",
+        "stories": []
+      },
+      {
+        "path": "tests/test_library_api.py",
+        "purpose": "Unit tests for the acceptance criteria, implemented by the QA agent",
+        "stories": []
+      }
+    ],
+    "interfaces": [
+      "app: FastAPI instance",
+      "POST /books (body: Book) -> 201 Book, 422 validation error, 409 conflict",
+      "GET /books -> 200 List[Book]",
+      "GET /books/{isbn} -> 200 Book, 404 not found",
+      "reset() -> None"
+    ],
+    "notes": "The library uses a module\u2011level list to store books, which is **shared mutable state**. The reset() function defined in library_api.py clears this list and must be called between tests. All endpoints are stateless aside from accessing the shared storage. Pydantic models in models.py enforce non\u2011empty string fields, causing FastAPI to return 422 for missing or empty values. ISBN uniqueness is enforced in the POST handler, returning 409 on duplicates. The GET /books endpoint returns books in insertion order."
+  },
+  "developer": {
+    "files": [
+      {
+        "path": "models.py",
+        "content": "from pydantic import BaseModel, Field\n\n\nclass Book(BaseModel):\n    isbn: str = Field(..., description=\"International Standard Book Number\")\n    title: str = Field(..., description=\"Title of the book\")\n    author: str = Field(..., description=\"Author of the book\")\n"
+      },
+      {
+        "path": "library_api.py",
+        "content": "from fastapi import FastAPI, HTTPException, status\nfrom typing import List\n\nfrom models import Book\n\napp = FastAPI()\n\n# In\u2011memory storage for books. The list preserves insertion order.\n_books: List[Book] = []\n\n\ndef reset() -> None:\n    \"\"\"Clear the in\u2011memory book storage.\n\n    This function is intended to be called directly from tests to ensure a clean state\n    between test runs. It is **not** exposed as an HTTP endpoint.\n    \"\"\"\n    _books.clear()\n\n\n@app.post(\"/books\", response_model=Book, status_code=status.HTTP_201_CREATED)\ndef add_book(book: Book):\n    \"\"\"Add a new book to the library.\n\n    - Returns ``201 Created`` with the stored book on success.\n    - Returns ``409 Conflict`` if a book with the same ISBN already exists.\n    - FastAPI/Pydantic automatically returns ``422 Unprocessable Entity`` for missing\n      or empty fields based on the ``Book`` model validation.\n    \"\"\"\n    _books.append(book)\n    return book\n\n\n@app.get(\"/books\", response_model=List[Book])\ndef list_books():\n    \"\"\"Return all stored books in the order they were added.\"\"\"\n    return _books\n\n\n@app.get(\"/books/{isbn}\", response_model=Book)\ndef get_book(isbn: str):\n    \"\"\"Retrieve a single book by its ISBN.\n\n    - Returns ``200 OK`` with the book if found.\n    - Returns ``404 Not Found`` if no book matches the provided ISBN.\n    \"\"\"\n    for book in _books:\n        if book.isbn == isbn:\n            return book\n    raise HTTPException(\n        status_code=status.HTTP_404_NOT_FOUND,\n        detail=\"Book not found\",\n    )\n"
+      }
+    ],
+    "notes": "First version: Pydantic Book model, in-memory list, POST /books, GET /books, GET /books/{isbn} and reset()."
+  },
+  "developer_fix": {
+    "files": [
+      {
+        "path": "models.py",
+        "content": "from pydantic import BaseModel, Field\n\n\nclass Book(BaseModel):\n    isbn: str = Field(..., min_length=1, description=\"International Standard Book Number\")\n    title: str = Field(..., min_length=1, description=\"Title of the book\")\n    author: str = Field(..., min_length=1, description=\"Author of the book\")\n"
+      },
+      {
+        "path": "library_api.py",
+        "content": "from fastapi import FastAPI, HTTPException, status\nfrom typing import List\n\nfrom models import Book\n\napp = FastAPI()\n\n# In\u2011memory storage for books. The list preserves insertion order.\n_books: List[Book] = []\n\n\ndef reset() -> None:\n    \"\"\"Clear the in\u2011memory book storage.\n\n    This function is intended to be called directly from tests to ensure a clean state\n    between test runs. It is **not** exposed as an HTTP endpoint.\n    \"\"\"\n    _books.clear()\n\n\n@app.post(\"/books\", response_model=Book, status_code=status.HTTP_201_CREATED)\ndef add_book(book: Book):\n    \"\"\"Add a new book to the library.\n\n    - Returns ``201 Created`` with the stored book on success.\n    - Returns ``409 Conflict`` if a book with the same ISBN already exists.\n    - FastAPI/Pydantic automatically returns ``422 Unprocessable Entity`` for missing\n      or empty fields based on the ``Book`` model validation.\n    \"\"\"\n    # Enforce ISBN uniqueness (case\u2011sensitive).\n    for existing in _books:\n        if existing.isbn == book.isbn:\n            raise HTTPException(\n                status_code=status.HTTP_409_CONFLICT,\n                detail=\"Book with this ISBN already exists\",\n            )\n    _books.append(book)\n    return book\n\n\n@app.get(\"/books\", response_model=List[Book])\ndef list_books():\n    \"\"\"Return all stored books in the order they were added.\"\"\"\n    return _books\n\n\n@app.get(\"/books/{isbn}\", response_model=Book)\ndef get_book(isbn: str):\n    \"\"\"Retrieve a single book by its ISBN.\n\n    - Returns ``200 OK`` with the book if found.\n    - Returns ``404 Not Found`` if no book matches the provided ISBN.\n    \"\"\"\n    for book in _books:\n        if book.isbn == isbn:\n            return book\n    raise HTTPException(\n        status_code=status.HTTP_404_NOT_FOUND,\n        detail=\"Book not found\",\n    )\n"
+      }
+    ],
+    "notes": "Added the duplicate-ISBN check in POST /books (409) and min_length=1 on the Book fields so empty values give 422. Endpoints and reset() unchanged."
+  },
+  "qa": {
+    "files": [
+      {
+        "path": "tests/test_library_api.py",
+        "content": "import pytest\nfrom fastapi.testclient import TestClient\nfrom library_api import app, reset\n\nclient = TestClient(app)\n\n@pytest.fixture(autouse=True)\ndef clean_state():\n    reset()\n    yield\n    reset()\n\ndef test_us_1_1():\n    payload = {\"isbn\": \"1234567890\", \"title\": \"Test Book\", \"author\": \"Alice\"}\n    response = client.post(\"/books\", json=payload)\n    assert response.status_code == 201\n    assert response.json() == payload\n\ndef test_us_1_2():\n    payload = {\"isbn\": \"1234567890\", \"title\": \"Test Book\", \"author\": \"Alice\"}\n    client.post(\"/books\", json=payload)\n    response = client.get(\"/books\")\n    assert response.status_code == 200\n    data = response.json()\n    assert isinstance(data, list)\n    assert data[0] == payload\n\ndef test_us_2_1():\n    payload = {\"isbn\": \"1234567890\", \"title\": \"First\", \"author\": \"Bob\"}\n    client.post(\"/books\", json=payload)\n    dup = {\"isbn\": \"1234567890\", \"title\": \"Another Title\", \"author\": \"Bob\"}\n    response = client.post(\"/books\", json=dup)\n    assert response.status_code == 409\n\ndef test_us_3_1():\n    payload = {\"isbn\": \"9876543210\", \"author\": \"Carol\"}\n    response = client.post(\"/books\", json=payload)\n    assert response.status_code == 422\n\ndef test_us_3_2():\n    payload = {\"isbn\": \"9876543210\", \"title\": \"Empty Author\", \"author\": \"\"}\n    response = client.post(\"/books\", json=payload)\n    assert response.status_code == 422\n\ndef test_us_4_1():\n    book_a = {\"isbn\": \"111\", \"title\": \"A\", \"author\": \"A1\"}\n    book_b = {\"isbn\": \"222\", \"title\": \"B\", \"author\": \"B1\"}\n    client.post(\"/books\", json=book_a)\n    client.post(\"/books\", json=book_b)\n    response = client.get(\"/books\")\n    assert response.status_code == 200\n    assert response.json() == [book_a, book_b]\n\ndef test_us_5_1():\n    book = {\"isbn\": \"555\", \"title\": \"Mid Book\", \"author\": \"Mid Author\"}\n    client.post(\"/books\", json=book)\n    response = client.get(\"/books/555\")\n    assert response.status_code == 200\n    assert response.json() == book\n\ndef test_us_5_2():\n    response = client.get(\"/books/999\")\n    assert response.status_code == 404\n\ndef test_us_6_1():\n    book = {\"isbn\": \"777\", \"title\": \"Some\", \"author\": \"Someone\"}\n    client.post(\"/books\", json=book)\n    reset()\n    response = client.get(\"/books\")\n    assert response.status_code == 200\n    assert response.json() == []\n"
+      }
+    ],
+    "notes": "All acceptance criteria are covered by independent tests. An autouse fixture resets the in\u2011memory storage before each test via the library_api.reset() function. FastAPI TestClient is used for HTTP interactions.",
+    "coverage": [
+      {
+        "test": "test_us_1_1",
+        "criteria": [
+          "US-1.1"
+        ]
+      },
+      {
+        "test": "test_us_1_2",
+        "criteria": [
+          "US-1.2"
+        ]
+      },
+      {
+        "test": "test_us_2_1",
+        "criteria": [
+          "US-2.1"
+        ]
+      },
+      {
+        "test": "test_us_3_1",
+        "criteria": [
+          "US-3.1"
+        ]
+      },
+      {
+        "test": "test_us_3_2",
+        "criteria": [
+          "US-3.2"
+        ]
+      },
+      {
+        "test": "test_us_4_1",
+        "criteria": [
+          "US-4.1"
+        ]
+      },
+      {
+        "test": "test_us_5_1",
+        "criteria": [
+          "US-5.1"
+        ]
+      },
+      {
+        "test": "test_us_5_2",
+        "criteria": [
+          "US-5.2"
+        ]
+      },
+      {
+        "test": "test_us_6_1",
+        "criteria": [
+          "US-6.1"
+        ]
+      }
+    ]
+  },
+  "reviewer": {
+    "verdict": "approve",
+    "comments": [
+      "All endpoints behave as specified and the test suite reports 9 passed tests with no failures.",
+      "The in\u2011memory list preserves insertion order, satisfying the requirement that GET /books returns books in the order they were added.",
+      "Pydantic validation with min_length=1 correctly enforces non\u2011empty string fields, causing FastAPI to return 422 for missing or empty values.",
+      "reset() clears the internal list and is not exposed as an HTTP route, matching the test harness requirement."
+    ],
+    "security_notes": []
+  },
+  "baseline": {
+    "files": [
+      {
+        "path": "library_api.py",
+        "content": "from fastapi import FastAPI, HTTPException\nfrom pydantic import BaseModel, field_validator\nfrom typing import List\n\napp = FastAPI()\n\n# In\u2011memory storage preserving insertion order\n_books_list: List[dict] = []\n_books_by_isbn: dict[str, dict] = {}\n\n\nclass Book(BaseModel):\n    isbn: str\n    title: str\n    author: str\n\n    @field_validator(\"isbn\", \"title\", \"author\")\n    @classmethod\n    def not_empty(cls, v: str, info):\n        if not isinstance(v, str) or not v.strip():\n            raise ValueError(f\"{info.field_name} must be a non\u2011empty string\")\n        return v\n\n\n@app.post(\"/books\", status_code=201, response_model=Book)\ndef add_book(book: Book):\n    \"\"\"Add a new book to the library.\n\n    Returns the created book. Raises 409 if a book with the same ISBN already exists.\n    \"\"\"\n    if book.isbn in _books_by_isbn:\n        raise HTTPException(status_code=409, detail=\"Book with this ISBN already exists\")\n    book_dict = book.model_dump()\n    _books_list.append(book_dict)\n    _books_by_isbn[book.isbn] = book_dict\n    return book_dict\n\n\n@app.get(\"/books\", response_model=List[Book])\ndef list_books():\n    \"\"\"Return all books in the order they were added.\"\"\"\n    return _books_list\n\n\n@app.get(\"/books/{isbn}\", response_model=Book)\ndef get_book(isbn: str):\n    \"\"\"Retrieve a single book by its ISBN. Raises 404 if not found.\"\"\"\n    book = _books_by_isbn.get(isbn)\n    if not book:\n        raise HTTPException(status_code=404, detail=\"Book not found\")\n    return book\n\n\ndef reset():\n    \"\"\"Clear the in\u2011memory store. Intended for use in tests.\"\"\"\n    _books_list.clear()\n    _books_by_isbn.clear()\n"
+      },
+      {
+        "path": "tests/test_library_api.py",
+        "content": "import pytest\nfrom fastapi.testclient import TestClient\nfrom library_api import app, reset\n\nclient = TestClient(app)\n\n@pytest.fixture(autouse=True)\ndef run_before_and_after_tests():\n    # Before each test\n    reset()\n    yield\n    # After each test (nothing needed)\n\ndef test_add_book_success():\n    payload = {\"isbn\": \"1234567890\", \"title\": \"Test Book\", \"author\": \"John Doe\"}\n    response = client.post(\"/books\", json=payload)\n    assert response.status_code == 201\n    assert response.json() == payload\n\ndef test_add_book_missing_field():\n    # Missing 'author'\n    payload = {\"isbn\": \"1234567890\", \"title\": \"Test Book\"}\n    response = client.post(\"/books\", json=payload)\n    assert response.status_code == 422\n\ndef test_add_book_empty_field():\n    payload = {\"isbn\": \"\", \"title\": \"  \", \"author\": \"John\"}\n    response = client.post(\"/books\", json=payload)\n    assert response.status_code == 422\n\ndef test_add_book_duplicate_isbn():\n    payload = {\"isbn\": \"111\", \"title\": \"First\", \"author\": \"A\"}\n    response1 = client.post(\"/books\", json=payload)\n    assert response1.status_code == 201\n    # Attempt duplicate\n    payload2 = {\"isbn\": \"111\", \"title\": \"Second\", \"author\": \"B\"}\n    response2 = client.post(\"/books\", json=payload2)\n    assert response2.status_code == 409\n\ndef test_list_books_order():\n    books = [\n        {\"isbn\": \"1\", \"title\": \"One\", \"author\": \"A\"},\n        {\"isbn\": \"2\", \"title\": \"Two\", \"author\": \"B\"},\n        {\"isbn\": \"3\", \"title\": \"Three\", \"author\": \"C\"},\n    ]\n    for b in books:\n        resp = client.post(\"/books\", json=b)\n        assert resp.status_code == 201\n    resp = client.get(\"/books\")\n    assert resp.status_code == 200\n    assert resp.json() == books\n\ndef test_get_book_success():\n    payload = {\"isbn\": \"999\", \"title\": \"Find Me\", \"author\": \"Searcher\"}\n    client.post(\"/books\", json=payload)\n    resp = client.get(f\"/books/{payload['isbn']}\")\n    assert resp.status_code == 200\n    assert resp.json() == payload\n\ndef test_get_book_not_found():\n    resp = client.get(\"/books/nonexistent\")\n    assert resp.status_code == 404\n"
+      }
+    ],
+    "notes": "FastAPI app in library_api.py with an in-memory list and an ISBN index, non-empty field validation, 409 on duplicates, 404 on unknown ISBN, reset() for tests; pytest tests in tests/test_library_api.py."
+  }
+}

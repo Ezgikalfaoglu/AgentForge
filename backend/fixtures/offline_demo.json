@@ -1,6 +1,11 @@
 {
   "_note": "Offline demo only. Fixed answers for the request below. Never shown as live results.",
   "request": "Build a to-do list REST API with add, list and delete, plus unit tests.",
+  "match": [
+    "to-do",
+    "todo",
+    "to do"
+  ],
   "analyst": {
     "summary": "A small REST API to add, list and delete to-do items, with unit tests.",
     "assumptions": [

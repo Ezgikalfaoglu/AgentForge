@@ -286,17 +286,52 @@ def _retry_after(exc) -> float | None:
     return int(minutes or 0) * 60 + float(number) / (1000 if unit.lower() == "ms" else 1)
 
 
-class OfflineLLM:
-    """Returns fixed JSON per agent for one fixed request (a to-do REST API).
+class OfflineRequestUnsupported(ValueError):
+    """The offline demo has no fixed answers for this request (QA-01). The message names the requests it has."""
 
-    The first code version has two real bugs, so the offline demo shows a failing test run,
+
+def offline_fixtures() -> list[dict]:
+    """Every fixture in backend/fixtures/offline_*.json, the default to-do demo first.
+    Each has "request" (the request it answers) and "match" (phrases that select it)."""
+    others = sorted(p for p in FIXTURE.parent.glob("offline_*.json") if p != FIXTURE)
+    return [json.loads(p.read_text(encoding="utf-8")) for p in (FIXTURE, *others)]
+
+
+def offline_requests() -> list[str]:
+    """The requests the offline demo can answer, shown by /health and in the refusal message."""
+    return [f["request"] for f in offline_fixtures()]
+
+
+def select_offline_fixture(request: str | None) -> dict:
+    """The fixture for `request`: the first whose "match" phrase occurs in the request (case-insensitive).
+    No request means the default to-do fixture, which the tests use. An unknown request is refused
+    with the list of supported requests, so the demo never shows the code of another project."""
+    fixtures = offline_fixtures()
+    if request is None:
+        return fixtures[0]
+    text = " ".join(request.lower().split())
+    for fixture in fixtures:
+        if any(phrase in text for phrase in fixture.get("match", [])):
+            return fixture
+    options = "\n".join(f"- {r}" for r in offline_requests())
+    raise OfflineRequestUnsupported("The offline demo has fixed answers only for these requests; use one of them, "
+                                    f"or set AGENTFORGE_MODE=live for a new request:\n{options}")
+
+
+class OfflineLLM:
+    """Returns fixed JSON per agent for one fixed request, chosen by the request text (QA-01):
+    the to-do REST API (backend/fixtures/offline_demo.json, the default) or the book library REST API
+    of the demo script (offline_book_library.json, built from a real live run).
+
+    Each first code version has two real bugs, so the offline demo shows a failing test run,
     one fix round and a passing run. Used only for the clearly labeled offline demo and for tests.
     """
 
     name = "offline-demo"
 
-    def __init__(self) -> None:
-        self.data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    def __init__(self, request: str | None = None) -> None:
+        self.data = select_offline_fixture(request)
+        self.request = self.data["request"]
 
     def chat(self, agent: str, system: str, user: str) -> LLMResponse:
         d = self.data
@@ -355,9 +390,11 @@ class BudgetedLLM:
         self.used = self.used_in + self.used_out
 
 
-def make_llm(settings) -> LLMClient:
+def make_llm(settings, request: str | None = None) -> LLMClient:
+    """The client for one project. In offline mode `request` picks the fixture (OfflineRequestUnsupported
+    when there is none for it); in live mode it is not needed."""
     if settings.mode == "offline":
-        return OfflineLLM()
+        return OfflineLLM(request)
     if not settings.llm_api_key:
         raise RuntimeError("AGENTFORGE_MODE=live needs LLM_API_KEY in backend/.env")
     return OpenAICompatibleClient(settings.llm_api_key, settings.llm_model, settings.llm_base_url,

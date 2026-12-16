@@ -45,8 +45,11 @@ cd frontend && npm install && npm run dev               # http://localhost:5173
 pytest                                                  # backend, repo root
 ```
 
-`AGENTFORGE_MODE=offline` (default) runs the **offline demo**: the agent answers are fixed (a to-do REST API
-whose first version has two real bugs), but the generated code and tests are really executed by pytest.
+`AGENTFORGE_MODE=offline` (default) runs the **offline demo**: the agent answers are fixed, but the generated
+code and tests are really executed by pytest. It answers two requests, chosen by the request text: the to-do
+REST API (`backend/fixtures/offline_demo.json`) and the book library REST API of the demo script
+(`offline_book_library.json`, taken from a real live run); each first code version has two real bugs. Any other
+request is refused with these two as suggestions, so the demo never shows the code of another project.
 It is labeled "Offline demo · fixed data" everywhere. Set `AGENTFORGE_MODE=live` and `LLM_API_KEY` for live runs.
 
 ## Where things are

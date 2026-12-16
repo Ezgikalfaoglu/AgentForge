@@ -21,7 +21,7 @@ from ..benchmark import runner
 from ..benchmark import summary as bench_summary
 from ..config import get_settings
 from ..core.events import bus
-from ..core.llm import BudgetedLLM, make_llm
+from ..core.llm import BudgetedLLM, OfflineRequestUnsupported, make_llm, offline_requests
 from ..core.orchestrator import Orchestrator, request_cancel
 from ..core.state import ProjectState
 from ..core.traceability import traceability_warnings
@@ -55,18 +55,25 @@ def not_ready(exc: NotImplementedError):
 @router.get("/health")
 def health():
     s = get_settings()
-    return {"status": "ok", "mode": s.mode, "llm_configured": bool(s.llm_api_key) or s.mode == "offline"}
+    out = {"status": "ok", "mode": s.mode, "llm_configured": bool(s.llm_api_key) or s.mode == "offline"}
+    if s.mode == "offline":
+        out["offline_requests"] = offline_requests()  # the only requests the offline demo can answer (QA-01)
+    return out
 
 
 @router.post("/projects", status_code=202)
 async def start_project(req: ProjectRequest):
     s = get_settings()
+    try:  # offline mode answers only the requests it has fixtures for; refuse before anything is saved (QA-01)
+        client = make_llm(s, req.description)
+    except OfflineRequestUnsupported as exc:
+        raise HTTPException(422, str(exc))
     session = ProjectSession(id="pj_" + uuid4().hex[:8], title=req.description[:80], request=req,
                              run_label="live" if s.mode == "live" else "offline_demo")
     state = ProjectState(session=session)
     database = db()
     database.save(state)
-    llm = BudgetedLLM(make_llm(s), s.token_budget(req.mode))
+    llm = BudgetedLLM(client, s.token_budget(req.mode))
     def save_live(current: ProjectState):
         if _live.get(session.id) is current:
             database.save(current)

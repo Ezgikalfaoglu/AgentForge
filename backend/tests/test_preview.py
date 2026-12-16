@@ -136,7 +136,7 @@ def test_key_is_not_visible_in_the_api(monkeypatch, tmp_path):
     from backend.api import routes
     from backend.main import app
 
-    monkeypatch.setattr(routes, "make_llm", lambda s: LeakyLLM())
+    monkeypatch.setattr(routes, "make_llm", lambda s, request=None: LeakyLLM())
     with TestClient(app) as client:
         sid = client.post("/api/projects", json={"description": "Build a to-do list REST API with add and list."}).json()["id"]
         for _ in range(200):

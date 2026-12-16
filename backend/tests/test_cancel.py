@@ -269,7 +269,7 @@ def test_cancel_of_a_project_started_through_the_api(monkeypatch, tmp_path):
     from backend.main import app
 
     llm = SlowLLM("architect")
-    monkeypatch.setattr(routes, "make_llm", lambda s: llm)
+    monkeypatch.setattr(routes, "make_llm", lambda s, request=None: llm)
     with TestClient(app) as api:
         sid = api.post("/api/projects", json={"description": "Build a to-do list REST API with add and list."}).json()["id"]
         assert llm.started.wait(5)
