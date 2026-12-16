@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from fastapi import HTTPException
 
-from ..database import Database
+from ..database import Database, ProjectNotFound, UndoExpired
 from ..schemas.models import utcnow
 
 
@@ -48,5 +48,17 @@ def set_favorite(db: Database, session_id: str, favorite: bool) -> None:
     db.save(state)
 
 
-def delete(db: Database, session_id: str) -> None:
-    raise NotImplementedError("Delete is not implemented yet (owner: Melike, task AF-04)")
+def delete(db: Database, session_id: str) -> tuple[str, float]:
+    try:
+        return db.delete(session_id)
+    except ProjectNotFound:
+        raise HTTPException(404, "Project session not found") from None
+
+
+def undo_delete(db: Database, session_id: str, token: str):
+    try:
+        return db.restore(session_id, token)
+    except ProjectNotFound:
+        raise HTTPException(404, "Project or undo token not found") from None
+    except UndoExpired:
+        raise HTTPException(410, "The undo period has expired") from None

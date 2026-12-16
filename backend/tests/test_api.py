@@ -25,7 +25,12 @@ def test_health_and_offline_run(monkeypatch, tmp_path):
         assert len(client.get(f"/api/projects/{sid}/tests").json()["runs"]) == 2
         assert client.get(f"/api/projects/{sid}/graph").json()["nodes"]
         assert client.get(f"/api/projects/{sid}/traceability").json()
-        assert client.delete(f"/api/projects/{sid}").status_code == 501  # owner: Melike, AF-04
+        deleted = client.delete(f"/api/projects/{sid}")
+        assert deleted.status_code == 200
+        assert all(row["id"] != sid for row in client.get("/api/projects/history").json())
+        restored = client.post(f"/api/projects/{sid}/undo-delete", json={"undo_token": deleted.json()["undo_token"]})
+        assert restored.status_code == 200
+        assert client.get(f"/api/projects/{sid}").status_code == 200
     get_settings.cache_clear()
 
 
