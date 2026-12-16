@@ -20,7 +20,7 @@ Her görev bitince PR başlığına görev kodunu yazın (örn. `QA-01 ...`), bu
 
 | Kod | Sahip | Öncelik | Görev | Son tarih |
 |---|---|---|---|---|
-| QA-01 | Berfin | P1 · demo için şart | Offline demo, kitap kütüphanesi isteğine to-do cevapları veriyor | 17 Ara 12:00 |
+| QA-01 | Berfin | P1 · demo için şart | ✅ Offline demo, kitap kütüphanesi isteğine to-do cevapları veriyor | 17 Ara 12:00 |
 | QA-02 | Eda (Berfin, Azra ile) | P1 | Benchmark sayıları uygulamada, raporda ve slaytta farklı | 17 Ara 12:00 |
 | QA-03 | Nisa | P1 | Demo bilgisayarına "Previously completed" canlı proje hazırla | 17 Ara 18:00 |
 | QA-04 | Melike | P2 | ZIP dışa aktarma 501 dönüyor (AF-07) | 17 Ara 12:00 |
@@ -40,6 +40,8 @@ Her görev bitince PR başlığına görev kodunu yazın (örn. `QA-01 ...`), bu
 - offline modda istek fixture isteğinden farklıysa çalıştırmadan net bir mesaj göstermek ve fixture isteğini önermek.
 
 Bunun için bir test eklenmeli.
+
+**Durum: ✅ bitti (Berfin, 16 Ara).** İkisi birden yapıldı: kitap kütüphanesi isteği için ikinci bir fixture (`backend/fixtures/offline_book_library.json`, `bench_quick` R4 takım koşusu 2'nin gerçek cevaplarından; ilk kod sürümüne iki hata eklendi, ilk koşu 7/9, düzeltme turundan sonra 9/9) ve offline modda fixture'ı olmayan istek için `POST /projects` 422 (mesaj desteklenen iki isteği listeler, hiçbir şey kaydedilmez). Fixture istek metnine göre seçilir (`match` ifadeleri); `/health` offline modda `offline_requests` döner; Home'daki örneklere kitap isteği eklendi. Testler: `backend/tests/test_offline_fixtures.py` (13 test).
 
 ### QA-02 · Benchmark sayıları her yerde aynı olmalı (Eda, Berfin ve Azra ile)
 

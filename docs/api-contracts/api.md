@@ -5,8 +5,8 @@ Models: `backend/schemas/models.py` (Python) = `frontend/src/types/project.ts` (
 
 | Method | Route | Returns | Status |
 |---|---|---|---|
-| GET | `/health` | `{status, mode, llm_configured}` | ready |
-| POST | `/projects` | body `ProjectRequest` → `202 {id, run_label}` | ready |
+| GET | `/health` | `{status, mode, llm_configured}`; in offline mode also `offline_requests`, the only requests the offline demo can answer (QA-01) | ready |
+| POST | `/projects` | body `ProjectRequest` → `202 {id, run_label}`; `422` in offline mode when no fixture answers the request (the message lists the supported requests, nothing is saved) | ready |
 | GET | `/projects/history?q=&status=&favorite=` | project rows | ready (search: AF-02) |
 | GET | `/projects/{id}` | `{session, requirements, design, executions, fix_rounds, token_budget, counts}`. `token_budget` is the token limit for the project's mode (Quick or Deep, from `.env`) | ready |
 | GET | `/projects/{id}/events` | Server-Sent Events, replays past events first | ready |
