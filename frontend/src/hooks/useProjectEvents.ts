@@ -1,19 +1,19 @@
 // Live project events over Server-Sent Events. Owner: Nisa.
+// The rules (no duplicates, when to stop, how long to wait) live in projectEvents.ts and are tested there;
+// this hook only opens, reconnects and closes the connection.
 import { useEffect, useState } from 'react'
 import { api } from '../services/api'
-import type { ProjectEvent, RunLabel } from '../types/project'
+import type { ProjectEvent } from '../types/project'
+import { EVENT_TYPES, addEvent, isFinal, retryDelay, runLabelOf } from './projectEvents'
 
-export const EVENT_TYPES = ['project_started', 'agent_started', 'agent_finished', 'requirements_created', 'story_created',
-  'design_created', 'file_planned', 'code_generated', 'tests_written', 'test_run_completed', 'fix_round_started',
-  'review_completed', 'traceability_updated', 'package_ready', 'project_completed', 'project_failed', 'project_cancelled', 'budget_warning']
-const FINAL = ['project_completed', 'project_failed', 'project_cancelled']
+export { EVENT_TYPES }
 export type ConnectionState = 'connecting' | 'open' | 'reconnecting' | 'closed'
 
 export function useProjectEvents(sessionId: string | undefined) {
   const [events, setEvents] = useState<ProjectEvent[]>([])
   const [done, setDone] = useState(false)
   const [connection, setConnection] = useState<ConnectionState>('connecting')
-    useEffect(() => {
+  useEffect(() => {
     if (!sessionId) return
     const id = sessionId
     setEvents([]); setDone(false); setConnection('connecting')
@@ -25,8 +25,8 @@ export function useProjectEvents(sessionId: string | undefined) {
 
     function onEvent(msg: MessageEvent) {
       const ev = JSON.parse(msg.data) as ProjectEvent
-      setEvents((prev) => (prev.some((p) => p.id === ev.id) ? prev : [...prev, ev]))
-      if (FINAL.includes(ev.type)) {
+      setEvents((prev) => addEvent(prev, ev))
+      if (isFinal(ev.type)) {
         stopped = true
         setDone(true); setConnection('closed'); es?.close()
       }
@@ -40,7 +40,7 @@ export function useProjectEvents(sessionId: string | undefined) {
         es?.close()
         if (stopped) return
         setConnection('reconnecting')
-        const delay = Math.min(1000 * 2 ** attempt, 10000)
+        const delay = retryDelay(attempt)
         attempt += 1
         retryTimer = window.setTimeout(connect, delay)
       }
@@ -49,7 +49,5 @@ export function useProjectEvents(sessionId: string | undefined) {
     connect()
     return () => { stopped = true; window.clearTimeout(retryTimer); es?.close() }
   }, [sessionId])
-  const started = events.find((e) => e.type === 'project_started')
-  const runLabel = (started?.payload.run_label as RunLabel | undefined) ?? null
-  return { events, done, connection, runLabel }
+  return { events, done, connection, runLabel: runLabelOf(events) }
 }
