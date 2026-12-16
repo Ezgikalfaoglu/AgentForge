@@ -6,7 +6,9 @@ Contract: docs/api-contracts/api.md. Routes that depend on unfinished modules an
 from __future__ import annotations
 
 import asyncio
+import csv
 import logging
+from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
 
@@ -15,19 +17,22 @@ from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..benchmark import runner
+from ..benchmark import summary as bench_summary
 from ..config import get_settings
 from ..core.events import bus
 from ..core.llm import BudgetedLLM, make_llm
 from ..core.orchestrator import Orchestrator, request_cancel
 from ..core.state import ProjectState
+from ..core.traceability import traceability_warnings
 from ..database import Database
 from ..schemas.models import ProjectRequest, ProjectSession
 from ..services import export, history
-from ..services.project_graph import build_graph
+from ..services.project_graph import GraphModeError, build_graph
 
 router = APIRouter(prefix="/api")
 _live: dict[str, ProjectState] = {}
 _tasks: dict[str, asyncio.Task] = {}
+_deleted_live: dict[str, tuple[ProjectState, asyncio.Task | None]] = {}
 FINAL = ("project_completed", "project_failed", "project_cancelled")
 
 
@@ -61,7 +66,11 @@ async def start_project(req: ProjectRequest):
     database = db()
     database.save(state)
     llm = BudgetedLLM(make_llm(s), s.token_budget(req.mode))
-    orch = Orchestrator(state, llm, s, save=database.save)
+    def save_live(current: ProjectState):
+        if _live.get(session.id) is current:
+            database.save(current)
+
+    orch = Orchestrator(state, llm, s, save=save_live)
     _live[session.id] = state
     _tasks[session.id] = asyncio.create_task(orch.run())
     return {"id": session.id, "run_label": session.run_label}
@@ -111,8 +120,13 @@ async def project_events(session_id: str, request: Request):
 
 
 @router.get("/projects/{session_id}/graph")
-def project_graph(session_id: str):
-    return build_graph(get_state(session_id))
+def project_graph(session_id: str, mode: str = "build", story: str | None = None):
+    """RK-08 modes: build (default, the Build Canopy tree), agents (the agent flow, FS-04),
+    story (one story's chain, needs story=<id>). A wrong mode or story is a 422 with Eda's message."""
+    try:
+        return build_graph(get_state(session_id), mode=mode, story=story)
+    except GraphModeError as exc:
+        raise HTTPException(422, str(exc))
 
 
 @router.get("/projects/{session_id}/code")
@@ -140,6 +154,12 @@ def project_traceability(session_id: str):
     return get_state(session_id).traceability
 
 
+@router.get("/projects/{session_id}/traceability/warnings")
+def project_traceability_warnings(session_id: str):
+    """RK-06: where the QA agent's coverage map and its test files disagree. Empty list = no problem found."""
+    return traceability_warnings(get_state(session_id))
+
+
 @router.get("/projects/{session_id}/review")
 def project_review(session_id: str):
     st = get_state(session_id)
@@ -157,24 +177,73 @@ def cancel_project(session_id: str):
 
 
 @router.patch("/projects/{session_id}")
-def update_project(session_id: str, body: dict):
+async def update_project(session_id: str, body: dict):
+    # Run without yielding on the same event loop as the orchestrator's saves.
+    if "favorite" in body and not isinstance(body["favorite"], bool):
+        raise HTTPException(422, "Favorite must be a boolean")
+    database = db()
     try:
         if "title" in body:
-            history.rename(db(), session_id, body["title"])
+            history.rename(database, session_id, body["title"])
         if "favorite" in body:
-            history.set_favorite(db(), session_id, bool(body["favorite"]))
+            history.set_favorite(database, session_id, body["favorite"])
     except NotImplementedError as exc:
         not_ready(exc)
+    live = _live.get(session_id)
+    if live is not None and ("title" in body or "favorite" in body):
+        saved = database.load(session_id)
+        if saved is None:
+            raise HTTPException(404, "Project session not found")
+        if "title" in body:
+            live.session.title = saved.session.title
+        if "favorite" in body:
+            live.session.favorite = saved.session.favorite
+        live.session.updated_at = saved.session.updated_at
+        # Keep any progress held only in memory when persisting the update.
+        database.save(live)
     return {"ok": True}
 
 
 @router.delete("/projects/{session_id}")
-def delete_project(session_id: str):
-    try:
-        history.delete(db(), session_id)
-    except NotImplementedError as exc:
-        not_ready(exc)
-    return {"ok": True}
+async def delete_project(session_id: str):
+    database = db()
+    live = _live.get(session_id)
+    if live is not None:
+        database.save(live)
+    token, expires_at = history.delete(database, session_id)
+    if live is not None:
+        _live.pop(session_id, None)
+        _deleted_live[token] = (live, _tasks.pop(session_id, None))
+
+    async def expire():
+        from time import time
+
+        await asyncio.sleep(max(0, expires_at - time()))
+        detached = _deleted_live.pop(token, None)
+        if detached and detached[1] and not detached[1].done():
+            detached[1].cancel()
+        database.expire_deleted()
+
+    asyncio.create_task(expire())
+    return {"ok": True, "undo_token": token, "undo_expires_at": expires_at}
+
+
+@router.post("/projects/{session_id}/undo-delete")
+async def undo_delete_project(session_id: str, body: dict):
+    token = body.get("undo_token")
+    if not isinstance(token, str) or not token or not token.isascii():
+        raise HTTPException(422, "A valid undo token is required")
+    database = db()
+    restored = history.undo_delete(database, session_id, token)
+    detached = _deleted_live.pop(token, None)
+    if detached:
+        live, task = detached
+        _live[session_id] = live
+        if task and not task.done():
+            _tasks[session_id] = task
+        # The detached pipeline may have progressed during the undo window.
+        database.save(live)
+    return {"ok": True, "id": restored.session.id}
 
 
 @router.get("/projects/{session_id}/export")
@@ -247,3 +316,67 @@ def cancel_benchmark(run_id: str):
 @router.get("/benchmark/requests")
 def benchmark_requests():
     return runner.load_requests()
+
+
+@router.get("/benchmark")
+def benchmark_runs():
+    """Every benchmark result file, newest first, so the Benchmark lab knows which runs exist (FS-08).
+    The benchmark itself is started from the command line (evaluation/evaluation_runner.py)."""
+    rows = []
+    for path in sorted(runner.RESULTS_DIR.glob("*.json")):
+        try:
+            data = runner.load_results(path.stem)
+        except (runner.BenchmarkError, ValueError):  # not a run id, or not a result file
+            continue
+        if not data or "run" not in data or "results" not in data:
+            continue
+        run, settings = data["run"], data.get("settings", {})
+        rows.append({
+            "id": run["id"], "status": run["status"], "mode": run.get("mode"), "created_at": run.get("created_at"),
+            "finished_at": data.get("finished_at"), "stopped_because": data.get("stopped_because"),
+            "live": settings.get("live", False), "planned": data.get("planned"), "done": len(data["results"]),
+            "counts": data.get("counts", {}),
+            "updated_at": datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(),
+        })
+    return sorted(rows, key=lambda r: str(r["created_at"] or ""), reverse=True)
+
+
+def _csv_value(text: str):
+    if text == "":
+        return None
+    if text in ("True", "False"):
+        return text == "True"
+    try:
+        return float(text)
+    except ValueError:
+        return text
+
+
+@router.get("/benchmark/{run_id}/summary")
+def benchmark_summary_table(run_id: str):
+    """metric x system averages for the Benchmark lab, made by Eda's own summarize(), so the screen,
+    the report and slide 10 show the same numbers.
+    - source "summary": <run_id>_projects.csv written by `python -m backend.benchmark.summary <run_id>`,
+      with the hidden reference tests, the human ratings and the baseline criteria mapping.
+    - source "results": that command has not run yet; only the metrics in the raw result file are used,
+      and the extra ones stay null (n = 0). Nothing here runs a test or calls a model: it only reads files.
+    """
+    try:
+        data = runner.load_results(run_id)
+    except runner.BenchmarkError as exc:
+        raise HTTPException(422, str(exc))
+    if data is None:
+        raise HTTPException(404, f"Benchmark run {run_id} not found")
+    if not data.get("settings", {}).get("live", True):
+        raise HTTPException(422, "This result file comes from offline demo answers: it is not a measurement.")
+    projects = runner.RESULTS_DIR / f"{run_id}_projects.csv"
+    if projects.is_file():
+        with projects.open(encoding="utf-8", newline="") as fh:
+            rows = [{k: _csv_value(v) for k, v in row.items()} for row in csv.DictReader(fh)]
+        source = "summary"
+        stale = projects.stat().st_mtime < runner.result_path(run_id).stat().st_mtime
+    else:
+        rows = [{"request_id": r["request_id"], "system": r["system"], "run": r["run"], "counted": r["counted"],
+                 "status": r["status"], **r.get("metrics", {})} for r in data["results"]]
+        source, stale = "results", False
+    return {"run_id": run_id, "source": source, "stale": stale, "table": bench_summary.summarize(rows)}

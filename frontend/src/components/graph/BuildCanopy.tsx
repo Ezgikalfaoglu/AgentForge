@@ -4,15 +4,15 @@
 // - click or Enter on a node: its whole chain is highlighted (chain.ts), the rest fades
 // - filters hide whole kinds; the minimap and Fit help in big Deep-mode projects
 // - when new nodes arrive during a live run, the graph fits itself to the screen again
-// TODO(nisa, FS-04): "Agent flow" mode once RK-08 sends agent nodes and layout hints.
+// - "Agent flow" tab (RK-08 mode=agents): every agent call in the order it ran, as a snake (layoutFlow)
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Background, ControlButton, Controls, MiniMap, ReactFlow, useReactFlow, useStore, type Edge } from '@xyflow/react'
 import { Maximize } from 'lucide-react'
 import '@xyflow/react/dist/style.css'
 import type { GraphNode, ProjectGraph } from '../../types/project'
 import { CanopyNode, type CanopyFlowNode } from './CanopyNode'
-import { bridgeEdges, chainOf } from './chain'
-import { NODE_H, isTreeKind, layoutCanopy, perLineFor, widthOf } from './canopyLayout'
+import { bridgeEdges, chainOf, neighbours } from './chain'
+import { FLOW_W, NODE_H, isTreeKind, layoutCanopy, layoutFlow, perLineFor, sideHandles, widthOf } from './canopyLayout'
 
 const nodeTypes = { canopy: CanopyNode }
 
@@ -26,8 +26,18 @@ const WAITING = '#B4B9D6'
 const BRIDGE = '#9AA0BF'
 
 const MINIMAP: Record<string, string> = {
-  request: '#5B5BFF', story: '#C9C9FF', file: '#2DD4A4', test: '#FFD23F', run: '#FF8A5B', review: '#FF5C9A',
+  request: '#5B5BFF', story: '#C9C9FF', file: '#2DD4A4', test: '#FFD23F', run: '#FF8A5B', review: '#FF5C9A', agent: '#C9C9FF',
 }
+
+// Agent flow lines: what was handed over (RK-08 edge kinds).
+const FLOW_LOOK: Record<string, { stroke: string; dash?: string; label: string }> = {
+  generates: { stroke: '#5B5BFF', label: 'hand-over' },
+  runs: { stroke: '#FF8A5B', label: 'test run' },
+  fixes: { stroke: FIX, dash: '2 6', label: 'fix round' },
+  reviews: { stroke: '#FF5C9A', label: 'review' },
+}
+
+export type GraphMode = 'build' | 'agents'
 
 // Fit never shrinks the text below a readable size. If the graph is then taller than the panel,
 // it starts at the top (the request) and the rest is reached by scrolling or with the minimap.
@@ -54,11 +64,24 @@ function edgeLook(kind: string, sourceStatus: string | null | undefined) {
   return { stroke: EDGE_COLOR[kind] ?? WAITING, dash: undefined }
 }
 
-export function BuildCanopy({ graph, onSelect }: { graph: ProjectGraph; onSelect?: (id: string | null) => void }) {
-  const [picked, setPicked] = useState<string | null>(null)
+interface Props {
+  graph: ProjectGraph
+  /** The agent flow graph (mode=agents); null until it is loaded. */
+  flow?: ProjectGraph | null
+  mode?: GraphMode
+  onModeChange?: (mode: GraphMode) => void
+  onSelect?: (id: string | null) => void
+  /** Node picked when the graph first appears, e.g. a file opened from Delivery with ?node= (GA-08). */
+  initialPick?: string | null
+}
+
+export function BuildCanopy({ graph, flow = null, mode = 'build', onModeChange, onSelect, initialPick = null }: Props) {
+  const agents = mode === 'agents'
+  const [picked, setPicked] = useState<string | null>(initialPick)
   const [hidden, setHidden] = useState<Set<Filterable>>(new Set())
 
   const tree: ProjectGraph = useMemo(() => {
+    if (agents) return flow ?? { nodes: [], edges: [] }
     const all = graph.nodes.filter((n) => isTreeKind(n.kind))
     const allIds = new Set(all.map((n) => n.id))
     const full = { nodes: all, edges: graph.edges.filter((e) => allIds.has(e.source) && allIds.has(e.target)) }
@@ -67,7 +90,7 @@ export function BuildCanopy({ graph, onSelect }: { graph: ProjectGraph; onSelect
     const direct = full.edges.filter((e) => ids.has(e.source) && ids.has(e.target))
     // Hidden kinds leave a dashed short-cut line, so the request never looks unconnected.
     return { nodes, edges: hidden.size ? [...direct, ...bridgeEdges(full, ids)] : direct }
-  }, [graph, hidden])
+  }, [graph, hidden, agents, flow])
 
   // A picked node that disappeared (hidden by a filter, or gone after a refresh) is dropped.
   const pickedHere = picked && tree.nodes.some((n) => n.id === picked) ? picked : null
@@ -77,11 +100,12 @@ export function BuildCanopy({ graph, onSelect }: { graph: ProjectGraph; onSelect
   const pick = useCallback((id: string) => select(pickedHere === id ? null : id), [select, pickedHere])
   useEffect(() => { if (picked && !pickedHere) select(null) }, [picked, pickedHere, select])
 
-  const chain = useMemo(() => chainOf(tree, pickedHere), [tree, pickedHere])
+  // Build tree: the whole chain. Agent flow is one long chain, so only the hand-overs around the pick light up.
+  const chain = useMemo(() => (agents ? neighbours(tree, pickedHere) : chainOf(tree, pickedHere)), [agents, tree, pickedHere])
   const box = useRef<HTMLDivElement>(null)
   const panelWidth = usePanelWidth(box)
-  const perLine = perLineFor(panelWidth)
-  const positions = useMemo(() => layoutCanopy(tree, perLine), [tree, perLine])
+  const perLine = agents ? perLineFor(panelWidth, FLOW_W) : perLineFor(panelWidth)
+  const positions = useMemo(() => (agents ? layoutFlow(tree, perLine) : layoutCanopy(tree, perLine)), [agents, tree, perLine])
 
   const nodes: CanopyFlowNode[] = useMemo(() => tree.nodes.map((n) => ({
     id: n.id,
@@ -100,19 +124,20 @@ export function BuildCanopy({ graph, onSelect }: { graph: ProjectGraph; onSelect
   const edges: Edge[] = useMemo(() => {
     const byId = new Map<string, GraphNode>(tree.nodes.map((n) => [n.id, n]))
     return tree.edges.map((e) => {
-      const look = edgeLook(e.kind, byId.get(e.source)?.status)
+      const look = agents ? FLOW_LOOK[e.kind] ?? { stroke: WAITING } : edgeLook(e.kind, byId.get(e.source)?.status)
       const on = pickedHere !== null && chain.edges.has(e.id)
       const off = pickedHere !== null && !on
       const fix = e.kind === 'fixes'
       return {
         id: e.id, source: e.source, target: e.target,
-        sourceHandle: fix ? 'fix-out' : undefined, targetHandle: fix ? 'fix-in' : undefined,
+        ...(agents ? sideHandles(positions.get(e.source), positions.get(e.target))
+          : { sourceHandle: fix ? 'fix-out' : undefined, targetHandle: fix ? 'fix-in' : undefined }),
         focusable: false, selectable: false,
         zIndex: on ? 1 : 0,
         style: { stroke: look.stroke, strokeWidth: on ? 3.5 : e.kind === 'bridge' ? 1.5 : 2, strokeDasharray: look.dash, opacity: off ? 0.15 : 1, transition: 'opacity .2s' },
       }
     })
-  }, [tree, chain, pickedHere])
+  }, [tree, chain, pickedHere, agents, positions])
 
   const toggle = (kind: Filterable) => setHidden((cur) => {
     const next = new Set(cur)
@@ -125,13 +150,14 @@ export function BuildCanopy({ graph, onSelect }: { graph: ProjectGraph; onSelect
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-1">
         <div className="flex rounded-btn bg-mist p-1" role="tablist" aria-label="Graph view">
-          <button role="tab" aria-selected className="rounded-[10px] bg-white px-3 py-1.5 text-[13.5px] font-bold shadow-sm">Build tree</button>
-          <button role="tab" aria-selected={false} disabled title="Agent flow comes with RK-08 (agent nodes from the backend)."
-            className="flex cursor-not-allowed items-center gap-1.5 px-3 py-1.5 text-[13.5px] font-bold text-ink-soft">
-            Agent flow <span className="rounded-full bg-white px-2 text-[11px]">soon</span>
-          </button>
+          {([['build', 'Build tree'], ['agents', 'Agent flow']] as const).map(([m, label]) => (
+            <button key={m} role="tab" aria-selected={mode === m} onClick={() => onModeChange?.(m)}
+              className={`rounded-[10px] px-3 py-1.5 text-[13.5px] font-bold ${mode === m ? 'bg-white shadow-sm' : 'text-ink-muted hover:text-ink'}`}>
+              {label}
+            </button>
+          ))}
         </div>
-        <div className="flex flex-wrap items-center gap-1.5" aria-label="Show in graph">
+        {!agents && <div className="flex flex-wrap items-center gap-1.5" aria-label="Show in graph">
           {FILTERS.map((f) => {
             const on = !hidden.has(f.kind)
             return (
@@ -142,11 +168,14 @@ export function BuildCanopy({ graph, onSelect }: { graph: ProjectGraph; onSelect
               </button>
             )
           })}
-        </div>
+        </div>}
       </div>
-      <p className="help px-2">{pickedHere ? 'Showing the chain of the selected node. Click empty space to clear.' : 'Click any node to see its chain and details.'}</p>
+      <p className="help px-2">{agents
+        ? (pickedHere ? 'Showing the hand-overs around the selected call. Click empty space to clear.' : 'Every agent call in the order it ran. Click one to see its task, tokens and attempts.')
+        : (pickedHere ? 'Showing the chain of the selected node. Click empty space to clear.' : 'Click any node to see its chain and details.')}</p>
 
       <div ref={box} className="relative h-[600px] rounded-card bg-[#FAFBFF]">
+        {agents && !flow && <p className="help absolute inset-x-0 top-1/2 z-10 text-center">Loading the agent flow…</p>}
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -167,9 +196,9 @@ export function BuildCanopy({ graph, onSelect }: { graph: ProjectGraph; onSelect
           {panelWidth >= MINIMAP_MIN_PANEL && <MiniMap pannable zoomable position="top-right" style={{ width: 130, height: 90 }} ariaLabel="Mini map of the build graph"
             nodeColor={(n) => MINIMAP[(n.data as { node?: GraphNode }).node?.kind ?? ''] ?? '#DCE0F5'}
             nodeBorderRadius={8} maskColor="rgba(244,246,255,.7)" className="!rounded-xl !border !border-line" />}
-          <FitOnGrow count={nodes.length} perLine={perLine} />
+          <FitOnGrow count={nodes.length} perLine={perLine} mode={mode} />
         </ReactFlow>
-        <Legend bridges={tree.edges.some((e) => e.kind === 'bridge')} />
+        {agents ? <FlowLegend /> : <Legend bridges={tree.edges.some((e) => e.kind === 'bridge')} />}
       </div>
     </div>
   )
@@ -192,13 +221,13 @@ function useCanopyFit() {
   }, [getNodes, getNodesBounds, setViewport, w, h])
 }
 
-/** Fits again when the number of nodes changes (new stories, tests, runs during a live run, or a filter) or the panel width changes the lines. */
-function FitOnGrow({ count, perLine }: { count: number; perLine: number }) {
+/** Fits again when the number of nodes changes (new stories, tests, runs during a live run, or a filter), the panel width changes the lines, or the tab changes. */
+function FitOnGrow({ count, perLine, mode }: { count: number; perLine: number; mode: GraphMode }) {
   const fit = useCanopyFit()
   useEffect(() => {
     const t = window.setTimeout(() => fit(), 50)
     return () => window.clearTimeout(t)
-  }, [count, perLine, fit])
+  }, [count, perLine, mode, fit])
   return null
 }
 
@@ -222,6 +251,19 @@ function usePanelWidth(ref: RefObject<HTMLDivElement>) {
     return () => ro.disconnect()
   }, [ref])
   return width
+}
+
+function FlowLegend() {
+  return (
+    <div className="pointer-events-none absolute bottom-3 left-3 flex max-w-[calc(100%-64px)] flex-wrap gap-x-3 gap-y-0.5 whitespace-nowrap rounded-xl bg-white/90 px-3 py-1.5 text-[12px] font-semibold text-ink-muted shadow-sm">
+      {Object.values(FLOW_LOOK).map((l) => (
+        <span key={l.label} className="flex items-center gap-1.5">
+          <svg width="18" height="6" aria-hidden><line x1="0" y1="3" x2="18" y2="3" stroke={l.stroke} strokeWidth="3" strokeDasharray={l.dash} /></svg>
+          {l.label}
+        </span>
+      ))}
+    </div>
+  )
 }
 
 function Legend({ bridges }: { bridges: boolean }) {

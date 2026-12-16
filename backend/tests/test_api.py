@@ -25,7 +25,12 @@ def test_health_and_offline_run(monkeypatch, tmp_path):
         assert len(client.get(f"/api/projects/{sid}/tests").json()["runs"]) == 2
         assert client.get(f"/api/projects/{sid}/graph").json()["nodes"]
         assert client.get(f"/api/projects/{sid}/traceability").json()
-        assert client.delete(f"/api/projects/{sid}").status_code == 501  # owner: Melike, AF-04
+        deleted = client.delete(f"/api/projects/{sid}")
+        assert deleted.status_code == 200
+        assert all(row["id"] != sid for row in client.get("/api/projects/history").json())
+        restored = client.post(f"/api/projects/{sid}/undo-delete", json={"undo_token": deleted.json()["undo_token"]})
+        assert restored.status_code == 200
+        assert client.get(f"/api/projects/{sid}").status_code == 200
     get_settings.cache_clear()
 
 
@@ -163,6 +168,38 @@ def test_tests_traceability_and_review(api):
     assert client.get(f"/api/projects/{sid}/review").json()["verdict"] in ("approve", "changes_requested")
 
 
+def test_traceability_warnings_empty_for_a_consistent_project(api):
+    client, sid = api
+    r = client.get(f"/api/projects/{sid}/traceability/warnings")
+    assert r.status_code == 200 and r.json() == []
+
+
+def test_traceability_warnings_report_agent_mistakes(api):
+    """A copy of the finished project where the QA agent 'forgot' one coverage entry and named a missing criterion."""
+    from backend.database import Database
+
+    client, sid = api
+    database = Database(get_settings().db_path)
+    state = database.load(sid)
+    dropped = state.tests.coverage.pop(0).test
+    state.tests.coverage[0].criteria.append("US-99.1")
+    state.session.id = "pj_warn"
+    database.save(state)
+
+    warnings = client.get("/api/projects/pj_warn/traceability/warnings").json()
+    kinds = {w["kind"] for w in warnings}
+    assert kinds == {"test_not_in_coverage", "unknown_criterion"}
+    assert any(w["kind"] == "test_not_in_coverage" and w["test"] == dropped for w in warnings)
+    assert any(w["kind"] == "unknown_criterion" and w["criterion_id"] == "US-99.1" for w in warnings)
+    assert all(w["message"] for w in warnings)
+
+
+def test_traceability_warnings_empty_before_tests_exist(api):
+    client, _ = api
+    sid = _empty_project("pj_empty_warn")
+    assert client.get(f"/api/projects/{sid}/traceability/warnings").json() == []
+
+
 @pytest.mark.parametrize("path", ["code", "review"])
 def test_not_ready_yet_is_409(api, path):
     client, _ = api
@@ -172,7 +209,7 @@ def test_not_ready_yet_is_409(api, path):
     assert "not ready" in r.json()["detail"]
 
 
-@pytest.mark.parametrize("path", ["", "/graph", "/code", "/tests", "/traceability", "/review", "/export", "/events"])
+@pytest.mark.parametrize("path", ["", "/graph", "/code", "/tests", "/traceability", "/traceability/warnings", "/review", "/export", "/events"])
 def test_unknown_project_is_404_everywhere(api, path):
     client, _ = api
     assert client.get(f"/api/projects/pj_missing{path}").status_code == 404
@@ -190,15 +227,18 @@ def test_cancel_finished_project_is_409(api):
     assert "already completed" in r.json()["detail"]
 
 
-@pytest.mark.parametrize("method, path, task", [
-    ("patch", "/api/projects/{sid}", "AF-03"),   # update when Melike finishes AF-03
-])
-def test_not_built_yet_is_501_with_owner(api, method, path, task):
+def test_project_patch_updates_details_and_history(api):
     client, sid = api
-    kwargs = {"json": {"title": "New title"}} if method == "patch" else {}
-    r = getattr(client, method)(path.format(sid=sid), **kwargs)
-    assert r.status_code == 501
-    assert task in r.json()["detail"]
+    original = client.get(f"/api/projects/{sid}").json()["session"]
+    try:
+        response = client.patch(f"/api/projects/{sid}", json={"title": "New title", "favorite": True})
+        assert response.status_code == 200
+        session = client.get(f"/api/projects/{sid}").json()["session"]
+        assert (session["title"], session["favorite"]) == ("New title", True)
+        row = next(row for row in client.get("/api/projects/history").json() if row["id"] == sid)
+        assert (row["title"], bool(row["favorite"])) == ("New title", True)
+    finally:
+        client.patch(f"/api/projects/{sid}", json={"title": original["title"], "favorite": original["favorite"]})
 
 
 def test_benchmark_requests_are_listed(api):
@@ -271,3 +311,114 @@ def test_benchmark_cancel_when_not_running_is_409(api):
     r = client.post("/api/benchmark/not_running/cancel")
     assert r.status_code == 409
     assert "not running" in r.json()["detail"]
+
+
+# ---- FS-08: benchmark run list and summary table ------------------------------------------------
+def _result_file(folder, run_id="bench_t", live=True, status="completed"):
+    """A small result file in the runner's format (made-up values, only for these tests)."""
+    import json
+
+    rows = []
+    for system, rate in (("multi_agent", 1.0), ("single_agent", 0.5)):
+        for n in (1, 2):
+            rows.append({"run_id": run_id, "request_id": "R1", "system": system, "run": n, "status": "completed",
+                         "counted": True, "metrics": {"final_pass_rate": rate, "tokens_used": 1000.0 * n}})
+    rows.append({"run_id": run_id, "request_id": "R1", "system": "single_agent", "run": 3, "status": "provider_error",
+                 "counted": False, "metrics": {"final_pass_rate": 0.0}})
+    data = {"run": {"id": run_id, "request_ids": ["R1"], "mode": "quick", "status": status,
+                    "created_at": "2026-12-12T10:00:00+00:00"},
+            "settings": {"live": live, "model": "m"}, "planned": 6, "results": rows,
+            "counts": {}, "stopped_because": None, "finished_at": None}
+    (folder / f"{run_id}.json").write_text(json.dumps(data), encoding="utf-8")
+
+
+def _mean(table, metric, system):
+    return next(r for r in table if r["metric"] == metric and r["system"] == system)
+
+
+def test_benchmark_runs_are_listed_newest_first(api, monkeypatch, tmp_path):
+    client, _ = api
+    monkeypatch.setattr(runner, "RESULTS_DIR", tmp_path)
+    assert client.get("/api/benchmark").json() == []
+    _result_file(tmp_path, "bench_t", status="running")
+    (tmp_path / "notes.json").write_text("[]", encoding="utf-8")  # not a result file: skipped
+    runs = client.get("/api/benchmark").json()
+    assert [r["id"] for r in runs] == ["bench_t"]
+    assert runs[0]["status"] == "running" and runs[0]["done"] == 5 and runs[0]["planned"] == 6 and runs[0]["live"]
+    assert runs[0]["updated_at"]
+
+
+def test_benchmark_summary_from_the_raw_results(api, monkeypatch, tmp_path):
+    client, _ = api
+    monkeypatch.setattr(runner, "RESULTS_DIR", tmp_path)
+    _result_file(tmp_path)
+    body = client.get("/api/benchmark/bench_t/summary").json()
+    assert body["source"] == "results" and body["stale"] is False
+    team, single = _mean(body["table"], "final_pass_rate", "multi_agent"), _mean(body["table"], "final_pass_rate", "single_agent")
+    assert (team["mean"], team["n"]) == (1.0, 2)
+    assert (single["mean"], single["n"]) == (0.5, 2)  # the provider error row is not counted
+    ref = _mean(body["table"], "reference_pass_rate", "multi_agent")
+    assert ref["n"] == 0 and ref["mean"] is None  # needs the summary command: never guessed
+
+
+def test_benchmark_summary_uses_the_summary_command_output(api, monkeypatch, tmp_path):
+    import os
+
+    client, _ = api
+    monkeypatch.setattr(runner, "RESULTS_DIR", tmp_path)
+    _result_file(tmp_path)
+    csv_file = tmp_path / "bench_t_projects.csv"
+    csv_file.write_text("run_id,request_id,system,run,counted,status,final_pass_rate,reference_pass_rate\n"
+                        "bench_t,R1,multi_agent,1,True,completed,1.0,0.8\n"
+                        "bench_t,R1,single_agent,1,True,completed,0.5,\n"
+                        "bench_t,R1,single_agent,2,False,provider_error,0.0,0.0\n", encoding="utf-8")
+    os.utime(csv_file, (os.path.getmtime(tmp_path / "bench_t.json") + 10,) * 2)
+    body = client.get("/api/benchmark/bench_t/summary").json()
+    assert body["source"] == "summary" and body["stale"] is False
+    assert _mean(body["table"], "reference_pass_rate", "multi_agent")["mean"] == 0.8
+    single_ref = _mean(body["table"], "reference_pass_rate", "single_agent")
+    assert single_ref["n"] == 0 and single_ref["missing"] == 1  # empty cell = not measured; uncounted row left out
+
+    os.utime(csv_file, (os.path.getmtime(tmp_path / "bench_t.json") - 10,) * 2)
+    assert client.get("/api/benchmark/bench_t/summary").json()["stale"] is True  # results changed after the summary
+
+
+def test_benchmark_summary_refuses_offline_files_and_unknown_runs(api, monkeypatch, tmp_path):
+    client, _ = api
+    monkeypatch.setattr(runner, "RESULTS_DIR", tmp_path)
+    _result_file(tmp_path, "bench_off", live=False)
+    assert client.get("/api/benchmark/bench_off/summary").status_code == 422
+    assert client.get("/api/benchmark/nothing/summary").status_code == 404
+    assert client.get("/api/benchmark/" + "x" * 65 + "/summary").status_code == 422
+
+
+# ---- FS-04: graph modes from RK-08 ----------------------------------------------------------------
+def test_graph_agent_flow_lists_every_agent_call_in_order(api):
+    client, sid = api
+    g = client.get(f"/api/projects/{sid}/graph", params={"mode": "agents"}).json()
+    agents = [n for n in g["nodes"] if n["kind"] == "agent"]
+    calls = client.get(f"/api/projects/{sid}").json()["executions"]
+    assert [n["id"] for n in agents] == [c["id"] for c in calls]
+    assert g["nodes"][0]["kind"] == "request"
+    assert {e["kind"] for e in g["edges"]} >= {"generates", "runs", "reviews"}
+
+
+def test_graph_default_mode_is_still_the_build_tree(api):
+    client, sid = api
+    plain = client.get(f"/api/projects/{sid}/graph").json()
+    build = client.get(f"/api/projects/{sid}/graph", params={"mode": "build"}).json()
+    assert plain == build and not any(n["kind"] == "agent" for n in plain["nodes"])
+
+
+def test_graph_story_mode_keeps_one_chain(api):
+    client, sid = api
+    story = next(n["id"] for n in client.get(f"/api/projects/{sid}/graph").json()["nodes"] if n["kind"] == "story")
+    g = client.get(f"/api/projects/{sid}/graph", params={"mode": "story", "story": story}).json()
+    assert [n["id"] for n in g["nodes"] if n["kind"] == "story"] == [story]
+
+
+@pytest.mark.parametrize("params", [{"mode": "nope"}, {"mode": "story"}, {"mode": "story", "story": "US-99"}])
+def test_graph_wrong_mode_or_story_is_422(api, params):
+    client, sid = api
+    r = client.get(f"/api/projects/{sid}/graph", params=params)
+    assert r.status_code == 422 and r.json()["detail"]

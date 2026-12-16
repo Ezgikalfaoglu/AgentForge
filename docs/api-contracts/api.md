@@ -10,19 +10,23 @@ Models: `backend/schemas/models.py` (Python) = `frontend/src/types/project.ts` (
 | GET | `/projects/history?q=&status=&favorite=` | project rows | ready (search: AF-02) |
 | GET | `/projects/{id}` | `{session, requirements, design, executions, fix_rounds, token_budget, counts}`. `token_budget` is the token limit for the project's mode (Quick or Deep, from `.env`) | ready |
 | GET | `/projects/{id}/events` | Server-Sent Events, replays past events first | ready |
-| GET | `/projects/{id}/graph` | `ProjectGraph` built from the state | ready (modes: RK-08) |
+| GET | `/projects/{id}/graph?mode=build\|agents\|story&story=` | `ProjectGraph` built from the state. `build` (default): the build tree; `agents`: every agent call in order (agent flow, FS-04); `story`: one story's chain, needs `story=<id>`. Every node has `data.layer`. `422` unknown mode or story (RK-08) | ready |
 | GET | `/projects/{id}/code?version=` | `{versions, code, tests}`; `409` until code exists; `404` for a version that does not exist | ready |
 | GET | `/projects/{id}/tests` | `{runs, fix_rounds, stop_reason}` | ready |
-| GET | `/projects/{id}/traceability` | `StoryTrace[]` | ready (warnings: RK-06) |
+| GET | `/projects/{id}/traceability` | `StoryTrace[]` | ready |
+| GET | `/projects/{id}/traceability/warnings` | `[{kind, message, test?, criterion_id?, file?}]`: where the QA agent's coverage map and test files disagree (`unknown_criterion`, `test_not_in_coverage`, `unparsable_test_file`, RK-06); `[]` when none | ready |
 | GET | `/projects/{id}/review` | `Review`, `409` until ready | ready |
 | POST | `/projects/{id}/cancel` | `202 {id, status: "cancelling"}`; `409` when the project already ended (CA-03, below) | ready |
 | PATCH | `/projects/{id}` | body `{title?, favorite?}`, `501` until AF-03 | Melike |
-| DELETE | `/projects/{id}` | `501` until AF-04 | Melike |
+| DELETE | `/projects/{id}` | `{ok, undo_token, undo_expires_at}` (Unix seconds); 404 if missing | Melike |
+| POST | `/projects/{id}/undo-delete` | `{undo_token}` → `{ok, id}` within 5 seconds; 404 for unknown token, 410 after expiry | Melike |
 | GET | `/projects/{id}/export?format=json\|markdown\|package` | file text; package is a ZIP download, `501` until AF-07; `422` for any other format | Melike |
 | GET | `/benchmark/requests` | evaluation requests | ready |
 | POST | `/benchmark` | body `{run_id?, request_ids?, mode?: "quick"\|"deep", runs? ≥ 1}` → `202 {id}`; `422` offline mode, unknown request, bad id or body; `409` already running (CA-10, below) | ready |
 | GET | `/benchmark/{id}/results` | the result file (also while running); `404` no such run; `422` bad id (CA-10, below) | ready |
 | POST | `/benchmark/{id}/cancel` | `202 {id, status: "cancelling"}`; `409` not running | ready |
+| GET | `/benchmark` | every result file, newest first: `[{id, status, mode, live, planned, done, counts, created_at, finished_at, stopped_because, updated_at}]` (FS-08) | ready |
+| GET | `/benchmark/{id}/summary` | `{run_id, source, stale, table}`: `table` = metric × system `{metric, system, n, missing, mean, min, max}` from Eda's `summarize()`, the same numbers as `summary.csv`. `source` is `"summary"` when `<id>_projects.csv` exists (reference tests, ratings, baseline criteria included), else `"results"` (raw metrics only, the others `n = 0`). `stale` = results changed after the summary. Only reads files. `404` no such run, `422` offline file or bad id (FS-08) | ready |
 
 Errors: `{detail: string}` with 404 (unknown id), 409 (not ready), 422 (bad input), 501 (owner + task id).
 The UI must show these messages; never hide a 501 behind a fake success.

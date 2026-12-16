@@ -11,6 +11,7 @@ import Settings from './pages/Settings'
 import SignIn from './pages/SignIn'
 import SignUp from './pages/SignUp'
 import Onboarding from './pages/Onboarding'
+import NotFound from './pages/NotFound'
 
 export default function App() {
   return (
@@ -31,6 +32,7 @@ export default function App() {
         <Route path="/observatory/:id" element={<AgentObservatory />} />
         <Route path="/benchmark" element={<BenchmarkLab />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
   )

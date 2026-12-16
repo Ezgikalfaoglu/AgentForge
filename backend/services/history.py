@@ -1,18 +1,24 @@
-"""Project library operations.  Owner: Melike.
+"""Project library operations. Owner: Melike.
 
-TODO(melike, AF-02..AF-04): implement each function on top of database.Database and cover
-it with tests. The API already routes to these functions and returns 501 until they exist.
+Search, rename and favorite are backed by SQLite. Delete remains an AF-04 task.
 """
 from __future__ import annotations
 
-from ..database import Database
+from fastapi import HTTPException
+
+from ..database import Database, ProjectNotFound, UndoExpired
+from ..schemas.models import utcnow
 
 
 def search(db: Database, text: str = "", status: str | None = None, favorite: bool | None = None) -> list[dict]:
     rows = db.list()
-    if text:
-        t = text.lower()
-        rows = [r for r in rows if t in r["title"].lower() or t in r["description"].lower()]
+    needle = text.strip().casefold()
+    if needle:
+        rows = [
+            row
+            for row in rows
+            if needle in row["title"].casefold() or needle in row["description"].casefold()
+        ]
     if status:
         rows = [r for r in rows if r["status"] == status]
     if favorite is not None:
@@ -21,12 +27,38 @@ def search(db: Database, text: str = "", status: str | None = None, favorite: bo
 
 
 def rename(db: Database, session_id: str, title: str) -> None:
-    raise NotImplementedError("Rename is not implemented yet (owner: Melike, task AF-03)")
+    if not isinstance(title, str) or not title.strip():
+        raise HTTPException(422, "Project title must be a non-empty string")
+    state = db.load(session_id)
+    if state is None:
+        raise HTTPException(404, "Project session not found")
+    state.session.title = title.strip()
+    state.session.updated_at = utcnow()
+    db.save(state)
 
 
 def set_favorite(db: Database, session_id: str, favorite: bool) -> None:
-    raise NotImplementedError("Favorite is not implemented yet (owner: Melike, task AF-03)")
+    if not isinstance(favorite, bool):
+        raise HTTPException(422, "Favorite must be a boolean")
+    state = db.load(session_id)
+    if state is None:
+        raise HTTPException(404, "Project session not found")
+    state.session.favorite = favorite
+    state.session.updated_at = utcnow()
+    db.save(state)
 
 
-def delete(db: Database, session_id: str) -> None:
-    raise NotImplementedError("Delete is not implemented yet (owner: Melike, task AF-04)")
+def delete(db: Database, session_id: str) -> tuple[str, float]:
+    try:
+        return db.delete(session_id)
+    except ProjectNotFound:
+        raise HTTPException(404, "Project session not found") from None
+
+
+def undo_delete(db: Database, session_id: str, token: str):
+    try:
+        return db.restore(session_id, token)
+    except ProjectNotFound:
+        raise HTTPException(404, "Project or undo token not found") from None
+    except UndoExpired:
+        raise HTTPException(410, "The undo period has expired") from None

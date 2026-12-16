@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GraphEdge, GraphNode, ProjectGraph } from '../../types/project'
-import { GAP_X, MAX_PER_LINE, NODE_H, NODE_W, READABLE_ZOOM, layoutCanopy, perLineFor } from './canopyLayout'
+import { GAP_X, GAP_Y, MAX_PER_LINE, NODE_H, NODE_W, READABLE_ZOOM, REQUEST_W, layoutCanopy, layoutFlow, perLineFor, sideHandles } from './canopyLayout'
 
 const node = (id: string, kind: GraphNode['kind']): GraphNode => ({ id, kind, label: id, data: {} })
 const edge = (source: string, target: string, kind: string): GraphEdge => ({ id: `${source}->${target}`, source, target, kind })
@@ -122,3 +122,47 @@ describe('FS-04 Build Canopy layout', () => {
   })
 })
 
+
+describe('FS-04 agent flow layout', () => {
+  const flow: ProjectGraph = {
+    nodes: [node('REQ', 'request'), ...Array.from({ length: 8 }, (_, i) => ({ ...node(`X${i + 1}`, 'agent'), data: { layer: i + 1 } }))],
+    edges: [],
+  }
+
+  it('puts the request alone on top and the calls below it', () => {
+    const pos = layoutFlow(flow, 4)
+    expect(pos.get('REQ')!.y).toBeLessThan(pos.get('X1')!.y)
+    expect(pos.get('REQ')!.x + REQUEST_W / 2).toBeCloseTo(0)
+  })
+
+  it('runs as a snake: left to right, then right to left', () => {
+    const pos = layoutFlow(flow, 4)
+    const xs = (ids: string[]) => ids.map((id) => pos.get(id)!.x)
+    const first = xs(['X1', 'X2', 'X3', 'X4'])
+    const second = xs(['X5', 'X6', 'X7', 'X8'])
+    expect(first).toEqual([...first].sort((a, b) => a - b))
+    expect(second).toEqual([...second].sort((a, b) => b - a))
+    expect(pos.get('X5')!.x).toBe(pos.get('X4')!.x) // the line turns right below the last call
+    expect(pos.get('X5')!.y - pos.get('X4')!.y).toBe(NODE_H + GAP_Y)
+  })
+
+  it('keeps the order the calls ran in, not the order of the list', () => {
+    const shuffled = { nodes: [flow.nodes[0], flow.nodes[3], flow.nodes[1], flow.nodes[2]], edges: [] }
+    const pos = layoutFlow(shuffled, 4)
+    expect(pos.get('X1')!.x).toBeLessThan(pos.get('X2')!.x)
+    expect(pos.get('X2')!.x).toBeLessThan(pos.get('X3')!.x)
+  })
+
+  it('never puts two boxes on the same place', () => {
+    const pos = layoutFlow(flow, 3)
+    const keys = [...pos.values()].map((p) => `${p.x},${p.y}`)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('draws a line sideways on one line and from bottom to top between lines', () => {
+    expect(sideHandles({ x: 0, y: 0 }, { x: 200, y: 0 })).toEqual({ sourceHandle: 'r-out', targetHandle: 'l-in' })
+    expect(sideHandles({ x: 200, y: 0 }, { x: 0, y: 0 })).toEqual({ sourceHandle: 'l-out', targetHandle: 'r-in' })
+    expect(sideHandles({ x: 0, y: 0 }, { x: 0, y: 100 })).toBeUndefined()
+    expect(sideHandles(undefined, { x: 0, y: 0 })).toBeUndefined()
+  })
+})

@@ -79,3 +79,14 @@ export function bridgeEdges(graph: ProjectGraph, visible: Set<string>): GraphEdg
   }
   return [...bridges.values()]
 }
+
+/** Agent flow: the picked call and the calls right before and after it (the hand-overs). */
+export function neighbours(graph: ProjectGraph, id: string | null): Chain {
+  if (!id || !graph.nodes.some((n) => n.id === id)) return EMPTY_CHAIN
+  const nodes = new Set([id])
+  const edges = new Set<string>()
+  for (const e of graph.edges) {
+    if (e.source === id || e.target === id) { edges.add(e.id); nodes.add(e.source); nodes.add(e.target) }
+  }
+  return { nodes, edges }
+}
