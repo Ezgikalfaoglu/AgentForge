@@ -1,9 +1,12 @@
-"""Project exports. Owner: Melike. ZIP packaging remains AF-07."""
+"""Project exports. Owner: Melike."""
 from __future__ import annotations
 
+import io
 import json
 import math
 import re
+import unicodedata
+import zipfile
 from typing import Any
 
 from fastapi import HTTPException
@@ -71,5 +74,75 @@ def export_markdown(state: ProjectState) -> str:
     return "\n".join(lines) + "\n"
 
 
+_PRIVATE_KEY = re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----")
+_CREDENTIAL_PROPERTY = re.compile(
+    r"""(?i)["'](?:api[_-]?key|password|passwd|secret|authorization|access[_-]?token|"""
+    r"""refresh[_-]?token|token|credential|client[_-]?secret)["']\s*:\s*["']([^"'\r\n]+)["']"""
+)
+_PRIVATE_NAMES = {".git", ".ssh", ".aws", ".npmrc", ".pypirc", ".netrc", "id_rsa", "id_ed25519",
+                  "credentials.json", "secrets.json"}
+_WINDOWS_NAMES = re.compile(r"^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)", re.IGNORECASE)
+_INVALID_PATH_CHAR = re.compile(r'[\x00-\x1f\x7f<>:"|?*\\]')
+
+
+def _has_embedded_credential(value: Any) -> bool:
+    if isinstance(value, str):
+        return bool(_CREDENTIAL_PROPERTY.search(value))
+    if isinstance(value, dict):
+        return any(_has_embedded_credential(item) for item in value.values())
+    if isinstance(value, list):
+        return any(_has_embedded_credential(item) for item in value)
+    return False
+
+
+def _package_paths(state: ProjectState) -> dict[str, str]:
+    # Check source entries before all_files() can collapse duplicate paths.
+    paths = ([f.path for f in state.code.files if not in_tests_folder(f.path)] if state.code else [])
+    if state.tests:
+        paths += [f.path for f in state.tests.files if in_tests_folder(f.path)]
+    seen = set()
+    names = {"delivery.md", "session.json", "readme.md"}
+    for path in paths:
+        parts = path.split("/")
+        if (not path or _INVALID_PATH_CHAR.search(path) or any(
+            not part or part in (".", "..") or part.endswith((".", " "))
+            or _WINDOWS_NAMES.match(part) or part.casefold() in _PRIVATE_NAMES
+            or part.casefold().startswith(".env")
+            or part.casefold().endswith((".pem", ".key", ".p12", ".pfx", ".db", ".sqlite", ".sqlite3"))
+            for part in parts
+        )):
+            raise HTTPException(409, "ZIP export blocked because a project file path is unsafe or private.")
+        name = unicodedata.normalize("NFC", path).casefold()
+        if name in seen or name in names:
+            raise HTTPException(409, "ZIP export blocked because file names conflict.")
+        seen.add(name)
+    all_names = seen | names
+    for name in all_names:
+        parts = name.split("/")
+        if any("/".join(parts[:i]) in all_names for i in range(1, len(parts))):
+            raise HTTPException(409, "ZIP export blocked because file and directory names conflict.")
+    return state.all_files()
+
+
 def export_package(state: ProjectState) -> bytes:
-    raise NotImplementedError("Project package export is not implemented yet (owner: Melike, task AF-07)")
+    files = _package_paths(state)
+    session_json = export_json(state)
+    report = delivery.to_markdown(state)
+    secrets = known_secrets(get_settings())
+    if (_PRIVATE_KEY.search(session_json) or _safe_value(report, secrets) != report
+            or _has_embedded_credential(state.model_dump(mode="json"))):
+        raise HTTPException(409, "ZIP export blocked because the project contains sensitive values.")
+    label = "Offline demo · fixed data" if state.session.run_label == "offline_demo" else "Live run"
+    readme = (
+        f"# {state.session.title}\n\n## Request\n\n{state.session.request.description}\n\n"
+        f"## Run label\n\n{label}\n\n## Run tests\n\n"
+        "Install pytest from the project root:\n\n```bash\npython -m pip install pytest\n```\n\n"
+        "Run the tests from the project root:\n\n```bash\npython -m pytest\n```\n"
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for path, content in files.items():
+            archive.writestr(path, content.encode("utf-8"))
+        for path, content in (("DELIVERY.md", report), ("session.json", session_json), ("README.md", readme)):
+            archive.writestr(path, content.encode("utf-8"))
+    return buffer.getvalue()
