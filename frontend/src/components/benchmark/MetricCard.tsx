@@ -19,7 +19,7 @@ export function MetricCard({ def, table, run, source }: Props) {
       <div className="mt-1 flex flex-wrap gap-2">
         {values.map((v) => {
           const label = SYSTEMS.find((s) => s.key === v.system)!.short
-          const n = v.n > 0 && def.key !== 'failed_runs' ? `n = ${v.n}${v.missing ? `, ${v.missing} without a value` : ''}` : undefined
+          const n = v.n > 0 && def.key !== 'failed_runs' ? `mean of ${v.n} request means, ${v.projects} projects${v.missing ? `, ${v.missing} without a value` : ''}` : undefined
           return v.text ? (
             <span key={v.system} title={n} className={`rounded-full px-3 py-1 text-[13px] font-bold ${v.system === 'multi_agent' ? 'bg-indigo-tint text-indigo-text' : 'bg-[#EEF0F8] text-ink'}`}>
               {label} · {v.text}

@@ -126,14 +126,18 @@ def test_summary_from_raw_results(tmp_path):
     write_benchmark(tmp_path)
     projects, summary_csv = summary.build("b1", results_dir=tmp_path)
     table = read_csv(summary_csv)
-    # final pass rate: team (1.0 + 0.5) / 2; baseline has one value, one project without a value
+    # final pass rate: team (1.0 + 0.5) / 2 over the one request; baseline has one value, one project without
     assert cell(table, "final_pass_rate", "multi_agent", "mean") == "0.75"
-    assert cell(table, "final_pass_rate", "single_agent", "n") == "1"
+    assert (cell(table, "final_pass_rate", "multi_agent", "n"), cell(table, "final_pass_rate", "multi_agent", "projects")) == ("1", "2")
+    assert cell(table, "final_pass_rate", "single_agent", "projects") == "1"
     assert cell(table, "final_pass_rate", "single_agent", "missing") == "1"
-    # reference tests: team 1.0 and low; baseline: wrong code and a project without code (counts as 0)
-    assert cell(table, "reference_pass_rate", "multi_agent", "max") == "1.0"
-    assert cell(table, "reference_pass_rate", "single_agent", "n") == "2"
-    assert cell(table, "reference_pass_rate", "single_agent", "min") == "0.0"
+    # reference tests: team 1.0 and low; baseline: wrong code and a project without code (counts as 0).
+    # All projects belong to R6, so min, mean and max are the request mean: not the best or the worst single run
+    team_ref = next(r for r in table if r["metric"] == "reference_pass_rate" and r["system"] == "multi_agent")
+    assert team_ref["min"] == team_ref["mean"] == team_ref["max"] and 0.5 < float(team_ref["mean"]) < 1.0
+    single_ref = next(r for r in table if r["metric"] == "reference_pass_rate" and r["system"] == "single_agent")
+    assert (single_ref["n"], single_ref["projects"]) == ("1", "2")
+    assert single_ref["min"] == single_ref["max"] and 0.0 < float(single_ref["min"]) < 0.5
     # nobody rated anything: no number at all
     assert cell(table, "code_quality_rating", "multi_agent", "mean") == ""
     rows = read_csv(projects)
@@ -146,7 +150,19 @@ def test_rows_that_are_not_counted_are_left_out(tmp_path):
     not_counted = next(r for r in rows if not r["counted"])
     assert not_counted["reference_pass_rate"] is None
     table = summary.summarize(rows)
-    assert cell(table, "fix_rounds", "single_agent", "n") == 2
+    assert cell(table, "fix_rounds", "single_agent", "projects") == 2  # the provider error row is left out
+
+
+def test_every_request_weighs_the_same():
+    """The report's method: first the mean of the runs of each request, then the mean and range over the requests.
+    R1 has three runs and R2 one, so R2 is not outweighed; min and max are request means, not single runs."""
+    def row(request_id, value, counted=True):
+        return {"request_id": request_id, "system": "multi_agent", "counted": counted, "final_pass_rate": value}
+    rows = [row("R1", 1.0), row("R1", 1.0), row("R1", 0.4), row("R2", 0.0), row("R2", 0.5, counted=False),
+            row("R3", None)]
+    cell_ = next(c for c in summary.summarize(rows) if c["metric"] == "final_pass_rate" and c["system"] == "multi_agent")
+    assert (cell_["n"], cell_["projects"], cell_["missing"]) == (2, 4, 1)
+    assert (cell_["mean"], cell_["min"], cell_["max"]) == (0.4, 0.0, 0.8)  # (0.8 + 0.0) / 2, not 2.4 / 4
 
 
 def test_summary_is_the_same_when_built_again(tmp_path):
