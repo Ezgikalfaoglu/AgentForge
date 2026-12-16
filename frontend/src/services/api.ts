@@ -72,7 +72,8 @@ export interface BenchmarkResultFile {
   planned: number; results: BenchmarkRow[]; stopped_because: string | null; finished_at: string | null
 }
 
-export interface SummaryCell { metric: string; system: BenchSystem; n: number; missing: number; mean: number | null; min: number | null; max: number | null }
+/** n = requests with a value; projects = counted projects with a value; mean, min, max are over the request means. */
+export interface SummaryCell { metric: string; system: BenchSystem; n: number; projects?: number; missing: number; mean: number | null; min: number | null; max: number | null }
 export interface BenchmarkSummary { run_id: string; source: 'summary' | 'results'; stale: boolean; table: SummaryCell[] }
 
 export const api = {

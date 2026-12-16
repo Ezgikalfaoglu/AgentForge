@@ -14,12 +14,16 @@ Reads (all written by the runner or by people, never by this script):
 Writes:
   evaluation/results/<run_id>/reference/<session id>.json   the reference test run of each project
   evaluation/results/<run_id>_projects.csv                  one row per project, every metric
-  evaluation/results/summary.csv                            metric x system: n, mean, min, max
+  evaluation/results/summary.csv                            metric x system: n, projects, missing, mean, min, max
 
 Rules:
 - Only rows with counted = true are used (cancelled runs and provider errors say nothing about a system).
-- A metric that is None for a project is left out of that metric's average; `n` says how many values
-  each average is based on, and `missing` how many counted projects had no value.
+- Every request weighs the same: a metric is first averaged over the counted runs of each request, then
+  the mean, min and max are taken over these request means (the method of the report's results table).
+  So a request with a failed run does not weigh less than one with three completed runs.
+- A metric that is None for a project is left out of its request mean; `n` says how many requests each
+  average is based on, `projects` how many counted projects had a value, and `missing` how many counted
+  projects had no value.
 - A counted project that delivered no code scores 0 on the reference tests: failing to deliver is a result.
 - Reference test runs are kept, so running the command again gives the same table without running the
   tests again. --rerun runs them again.
@@ -93,18 +97,25 @@ def project_rows(run_id: str, results_dir: Path | None = None, reference_dir: Pa
 
 
 def summarize(rows: list[dict]) -> list[dict]:
-    """metric x system over the counted rows: n, missing, mean, min, max (rounded to 4 decimals)."""
+    """metric x system over the counted rows: n (requests with a value), projects (counted projects with a
+    value), missing, and mean, min, max of the request means (rounded to 4 decimals)."""
     names = list(metrics.ALL) + ["reference_pass_rate", "code_quality_rating"]
     out = []
     for name in names:
         for system in SYSTEMS:
             counted = [r for r in rows if r["system"] == system and r["counted"]]
-            values = [float(r[name]) for r in counted if r.get(name) is not None]
+            per_request: dict[str, list[float]] = {}
+            for r in counted:
+                if r.get(name) is not None:
+                    per_request.setdefault(r["request_id"], []).append(float(r[name]))
+            means = [sum(v) / len(v) for v in per_request.values()]
+            projects = sum(len(v) for v in per_request.values())
             out.append({
-                "metric": name, "system": system, "n": len(values), "missing": len(counted) - len(values),
-                "mean": round(sum(values) / len(values), 4) if values else None,
-                "min": round(min(values), 4) if values else None,
-                "max": round(max(values), 4) if values else None,
+                "metric": name, "system": system, "n": len(means), "projects": projects,
+                "missing": len(counted) - projects,
+                "mean": round(sum(means) / len(means), 4) if means else None,
+                "min": round(min(means), 4) if means else None,
+                "max": round(max(means), 4) if means else None,
             })
     return out
 
@@ -129,7 +140,7 @@ def build(run_id: str, results_dir: Path | None = None, reference_dir: Path | No
     head = ["run_id", "request_id", "system", "run", "counted", "status"]
     _write_csv(projects, rows, head + list(metrics.ALL) + list(EXTRA))
     table = [{"run_id": run_id, **r} for r in summarize(rows)]
-    _write_csv(summary, table, ["run_id", "metric", "system", "n", "missing", "mean", "min", "max"])
+    _write_csv(summary, table, ["run_id", "metric", "system", "n", "projects", "missing", "mean", "min", "max"])
     return projects, summary
 
 

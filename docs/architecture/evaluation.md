@@ -46,7 +46,8 @@ team. The baseline class is a subclass of the team's orchestrator, so these part
 
 All formulas are in `backend/benchmark/metrics.py`. A metric is `null` when it cannot be measured for a
 project; it is never estimated. Averages are taken only over rows with `counted: true` and a non-null value,
-and the report always says how many values an average is based on.
+first per request (the mean of its runs) and then over the requests, so every request weighs the same;
+the report always says how many requests and projects an average is based on.
 
 | Metric | Formula | `null` when |
 |---|---|---|
@@ -150,5 +151,5 @@ python -m backend.benchmark.summary bench_quick
 It runs the reference tests against the last code of every counted project (the project's own tests are left
 out), keeps each reference run in `evaluation/results/<run_id>/reference/`, and writes
 `evaluation/results/<run_id>_projects.csv` (one row per project, every metric) and
-`evaluation/results/summary.csv` (metric × system: `n`, `missing`, `mean`, `min`, `max`). Running it again
+`evaluation/results/summary.csv` (metric × system: `n` requests, `projects`, `missing`, `mean`, `min`, `max`; every request weighs the same: the mean of the runs of each request first, then the mean and range of these request means). Running it again
 gives the same table; `--rerun` runs the reference tests again. Offline demo results are refused.

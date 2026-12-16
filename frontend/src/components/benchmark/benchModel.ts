@@ -1,7 +1,7 @@
 // Benchmark lab logic: metric cards, comparison chart and run log. Owner: Nisa (FS-08).
 // Pure functions, no React. Every number comes from GET /benchmark/{id}/summary, which averages with
-// Eda's own summarize() (backend/benchmark/summary.py), so the screen, summary.csv, the report and
-// slide 10 show the same values. A missing value is shown as "not measured", never as 0.
+// Eda's own summarize() (backend/benchmark/summary.py): the mean of the runs of each request first, then the
+// mean over the requests, so the screen, summary.csv, the report and slide 10 show the same values. A missing value is shown as "not measured", never as 0.
 import type { BenchmarkResultFile, BenchmarkRow, BenchmarkRunInfo, BenchSystem, SummaryCell } from '../../services/api'
 
 export type Unit = 'rate' | 'score' | 'tokens' | 'seconds' | 'count'
@@ -48,17 +48,17 @@ export function formatValue(value: number | null | undefined, unit: Unit): strin
   }
 }
 
-export interface CardValue { system: BenchSystem; text: string | null; n: number; missing: number }
+export interface CardValue { system: BenchSystem; text: string | null; n: number; projects: number; missing: number }
 
 /** One card: a value per system. Failed runs come from the run counts, every other metric from the summary table. */
 export function cardValues(def: MetricDef, table: SummaryCell[] | null, run: BenchmarkRunInfo | null): CardValue[] {
   return SYSTEMS.map(({ key }) => {
     if (def.key === 'failed_runs') {
       const c = run?.counts?.[key]
-      return { system: key, text: c && c.counted > 0 ? `${c.failed} of ${c.counted}` : null, n: c?.counted ?? 0, missing: 0 }
+      return { system: key, text: c && c.counted > 0 ? `${c.failed} of ${c.counted}` : null, n: c?.counted ?? 0, projects: c?.counted ?? 0, missing: 0 }
     }
     const cell = table?.find((r) => r.metric === def.key && r.system === key)
-    return { system: key, text: formatValue(cell?.mean, def.unit), n: cell?.n ?? 0, missing: cell?.missing ?? 0 }
+    return { system: key, text: formatValue(cell?.mean, def.unit), n: cell?.n ?? 0, projects: cell?.projects ?? cell?.n ?? 0, missing: cell?.missing ?? 0 }
   })
 }
 

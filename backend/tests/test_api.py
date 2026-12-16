@@ -359,8 +359,8 @@ def test_benchmark_summary_from_the_raw_results(api, monkeypatch, tmp_path):
     body = client.get("/api/benchmark/bench_t/summary").json()
     assert body["source"] == "results" and body["stale"] is False
     team, single = _mean(body["table"], "final_pass_rate", "multi_agent"), _mean(body["table"], "final_pass_rate", "single_agent")
-    assert (team["mean"], team["n"]) == (1.0, 2)
-    assert (single["mean"], single["n"]) == (0.5, 2)  # the provider error row is not counted
+    assert (team["mean"], team["n"], team["projects"]) == (1.0, 1, 2)  # one request, two counted projects
+    assert (single["mean"], single["n"], single["projects"]) == (0.5, 1, 2)  # the provider error row is not counted
     ref = _mean(body["table"], "reference_pass_rate", "multi_agent")
     assert ref["n"] == 0 and ref["mean"] is None  # needs the summary command: never guessed
 
@@ -381,7 +381,7 @@ def test_benchmark_summary_uses_the_summary_command_output(api, monkeypatch, tmp
     assert body["source"] == "summary" and body["stale"] is False
     assert _mean(body["table"], "reference_pass_rate", "multi_agent")["mean"] == 0.8
     single_ref = _mean(body["table"], "reference_pass_rate", "single_agent")
-    assert single_ref["n"] == 0 and single_ref["missing"] == 1  # empty cell = not measured; uncounted row left out
+    assert single_ref["n"] == 0 and single_ref["projects"] == 0 and single_ref["missing"] == 1  # empty cell = not measured; uncounted row left out
 
     os.utime(csv_file, (os.path.getmtime(tmp_path / "bench_t.json") - 10,) * 2)
     assert client.get("/api/benchmark/bench_t/summary").json()["stale"] is True  # results changed after the summary
