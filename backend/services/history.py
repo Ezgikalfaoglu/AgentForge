@@ -1,7 +1,7 @@
-"""Project library operations.  Owner: Melike.
+"""Project library operations. Owner: Melike.
 
-TODO(melike, AF-02..AF-04): implement each function on top of database.Database and cover
-it with tests. The API already routes to these functions and returns 501 until they exist.
+AF-02 search is implemented here. Rename and favorite (AF-03) and delete (AF-04)
+remain separate follow-up tasks.
 """
 from __future__ import annotations
 
@@ -10,9 +10,13 @@ from ..database import Database
 
 def search(db: Database, text: str = "", status: str | None = None, favorite: bool | None = None) -> list[dict]:
     rows = db.list()
-    if text:
-        t = text.lower()
-        rows = [r for r in rows if t in r["title"].lower() or t in r["description"].lower()]
+    needle = text.strip().casefold()
+    if needle:
+        rows = [
+            row
+            for row in rows
+            if needle in row["title"].casefold() or needle in row["description"].casefold()
+        ]
     if status:
         rows = [r for r in rows if r["status"] == status]
     if favorite is not None:
