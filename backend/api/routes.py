@@ -8,12 +8,13 @@ from __future__ import annotations
 import asyncio
 import csv
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import PlainTextResponse, Response, StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..benchmark import runner
@@ -250,10 +251,15 @@ async def undo_delete_project(session_id: str, body: dict):
 def export_project(session_id: str, format: Literal["json", "markdown", "package"] = "json"):
     # Any other format is rejected by FastAPI with 422 before this function runs.
     st = get_state(session_id)
-    if format == "json":
-        return PlainTextResponse(export.export_json(st), media_type="application/json")
-    if format == "markdown":
-        return PlainTextResponse(export.export_markdown(st), media_type="text/markdown")
+    if format in ("json", "markdown"):
+        name = re.sub(r"[^A-Za-z0-9_-]", "_", session_id)[:100] or "project"
+        content = export.export_json(st) if format == "json" else export.export_markdown(st)
+        extension = "json" if format == "json" else "md"
+        media_type = "application/json" if format == "json" else "text/markdown"
+        return Response(content=content.encode("utf-8"), headers={
+            "Content-Type": f"{media_type}; charset=utf-8",
+            "Content-Disposition": f'attachment; filename="{name}.{extension}"',
+        })
     try:
         package = export.export_package(st)
     except NotImplementedError as exc:
