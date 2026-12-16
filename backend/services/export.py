@@ -6,9 +6,11 @@ import math
 import re
 from typing import Any
 
+from fastapi import HTTPException
+
 from ..config import get_settings
 from ..core.preview import known_secrets, mask_text
-from ..core.state import ProjectState
+from ..core.state import ProjectState, in_tests_folder
 from . import delivery
 
 _PRIVATE_FIELD = re.compile(
@@ -43,24 +45,28 @@ def _safe_value(value: Any, secrets: list[str]) -> Any:
     return value
 
 
-def _export_data(state: ProjectState) -> dict:
-    # Work on a copy so masking never changes the saved project.
-    return _safe_value(state.model_dump(mode="json"), known_secrets(get_settings()))
-
-
 def export_json(state: ProjectState) -> str:
-    return json.dumps(_export_data(state), ensure_ascii=False, indent=2, allow_nan=False)
+    original = state.model_dump_json(indent=2)
+    data = json.loads(original)
+    safe = _safe_value(data, known_secrets(get_settings()))
+    # A redacted export cannot round-trip exactly. Refuse it until the owner
+    # resolves the conflict, without putting sensitive values in the response.
+    if safe != data:
+        raise HTTPException(409, "JSON export blocked because the project contains sensitive values.")
+    return original
 
 
 def export_markdown(state: ProjectState) -> str:
-    safe = ProjectState.model_validate(_export_data(state))
-    report = delivery.to_markdown(safe)
-    # Keep the delivery report's sections and add the session status and file inventory.
+    secrets = known_secrets(get_settings())
+    report = _safe_value(delivery.to_markdown(state), secrets)
     lines = report.splitlines()
-    lines.insert(3, f"*Project status: {safe.session.status}*")
-    lines.insert(4, "")
-    lines += ["", "## File list", ""]
-    files = sorted(safe.all_files())
+    label = "Offline demo · fixed data" if state.session.run_label == "offline_demo" else "Live run"
+    # Replace the delivery report's combined run label with the required first line.
+    lines[1:3] = [label, "", f"Mode: {state.session.request.mode} · Tokens used: {state.session.tokens_used}",
+                  f"Project status: {state.session.status}"]
+    lines += ["", "## Files", ""]
+    files = sorted(state.all_files(), key=lambda path: (in_tests_folder(path), path))
+    files = [_safe_value(path, secrets) for path in files]
     lines += [f"- `{path.replace(chr(96), '')}`" for path in files] or ["No files have been generated yet."]
     return "\n".join(lines) + "\n"
 

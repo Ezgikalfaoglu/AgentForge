@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { Check, Pencil, Star, X } from 'lucide-react'
 import { Card } from '../common/Card'
 import { Tag } from '../common/Tag'
-import { ExportMenu } from '../ExportMenu'
 import { ProjectDeleteButton } from './ProjectDeleteControls'
 import { projectDate, projectPath, statusLooks, type LibraryProject } from './libraryModel'
 
@@ -75,7 +74,6 @@ export function ProjectCard({ project, update, remove }: {
         <button type="button" className="btn-secondary px-3" aria-label={`Rename ${project.title}`} disabled={busy}
           onClick={() => { setTitle(project.title); setEditing(true) }}><Pencil size={16} aria-hidden /></button>
         <ProjectDeleteButton id={project.id} title={project.title} remove={remove} />
-        <ExportMenu sessionId={project.id} compact />
       </div>
     </div>
   </Card>
