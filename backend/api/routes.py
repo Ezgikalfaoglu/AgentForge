@@ -32,6 +32,7 @@ from ..services.project_graph import GraphModeError, build_graph
 router = APIRouter(prefix="/api")
 _live: dict[str, ProjectState] = {}
 _tasks: dict[str, asyncio.Task] = {}
+_deleted_live: dict[str, tuple[ProjectState, asyncio.Task | None]] = {}
 FINAL = ("project_completed", "project_failed", "project_cancelled")
 
 
@@ -65,7 +66,11 @@ async def start_project(req: ProjectRequest):
     database = db()
     database.save(state)
     llm = BudgetedLLM(make_llm(s), s.token_budget(req.mode))
-    orch = Orchestrator(state, llm, s, save=database.save)
+    def save_live(current: ProjectState):
+        if _live.get(session.id) is current:
+            database.save(current)
+
+    orch = Orchestrator(state, llm, s, save=save_live)
     _live[session.id] = state
     _tasks[session.id] = asyncio.create_task(orch.run())
     return {"id": session.id, "run_label": session.run_label}
@@ -200,12 +205,45 @@ async def update_project(session_id: str, body: dict):
 
 
 @router.delete("/projects/{session_id}")
-def delete_project(session_id: str):
-    try:
-        history.delete(db(), session_id)
-    except NotImplementedError as exc:
-        not_ready(exc)
-    return {"ok": True}
+async def delete_project(session_id: str):
+    database = db()
+    live = _live.get(session_id)
+    if live is not None:
+        database.save(live)
+    token, expires_at = history.delete(database, session_id)
+    if live is not None:
+        _live.pop(session_id, None)
+        _deleted_live[token] = (live, _tasks.pop(session_id, None))
+
+    async def expire():
+        from time import time
+
+        await asyncio.sleep(max(0, expires_at - time()))
+        detached = _deleted_live.pop(token, None)
+        if detached and detached[1] and not detached[1].done():
+            detached[1].cancel()
+        database.expire_deleted()
+
+    asyncio.create_task(expire())
+    return {"ok": True, "undo_token": token, "undo_expires_at": expires_at}
+
+
+@router.post("/projects/{session_id}/undo-delete")
+async def undo_delete_project(session_id: str, body: dict):
+    token = body.get("undo_token")
+    if not isinstance(token, str) or not token or not token.isascii():
+        raise HTTPException(422, "A valid undo token is required")
+    database = db()
+    restored = history.undo_delete(database, session_id, token)
+    detached = _deleted_live.pop(token, None)
+    if detached:
+        live, task = detached
+        _live[session_id] = live
+        if task and not task.done():
+            _tasks[session_id] = task
+        # The detached pipeline may have progressed during the undo window.
+        database.save(live)
+    return {"ok": True, "id": restored.session.id}
 
 
 @router.get("/projects/{session_id}/export")
