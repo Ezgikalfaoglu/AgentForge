@@ -73,7 +73,7 @@ function ContinueWhereYouLeftOff() {
     <div className="flex flex-col gap-3">
       <div className="flex items-end justify-between">
         <h2 className="text-lg font-extrabold">Continue where you left off</h2>
-        <Link to="/workspace" className="text-sm font-bold text-indigo-text hover:underline">All projects →</Link>
+        <Link to="/library" className="text-sm font-bold text-indigo-text hover:underline">All projects →</Link>
       </div>
       <div className="grid grid-cols-3 gap-3">
         {rows.map((p) => {
