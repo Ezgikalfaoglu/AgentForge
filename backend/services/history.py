@@ -1,11 +1,13 @@
 """Project library operations. Owner: Melike.
 
-AF-02 search is implemented here. Rename and favorite (AF-03) and delete (AF-04)
-remain separate follow-up tasks.
+Search, rename and favorite are backed by SQLite. Delete remains an AF-04 task.
 """
 from __future__ import annotations
 
+from fastapi import HTTPException
+
 from ..database import Database
+from ..schemas.models import utcnow
 
 
 def search(db: Database, text: str = "", status: str | None = None, favorite: bool | None = None) -> list[dict]:
@@ -25,11 +27,25 @@ def search(db: Database, text: str = "", status: str | None = None, favorite: bo
 
 
 def rename(db: Database, session_id: str, title: str) -> None:
-    raise NotImplementedError("Rename is not implemented yet (owner: Melike, task AF-03)")
+    if not isinstance(title, str) or not title.strip():
+        raise HTTPException(422, "Project title must be a non-empty string")
+    state = db.load(session_id)
+    if state is None:
+        raise HTTPException(404, "Project session not found")
+    state.session.title = title.strip()
+    state.session.updated_at = utcnow()
+    db.save(state)
 
 
 def set_favorite(db: Database, session_id: str, favorite: bool) -> None:
-    raise NotImplementedError("Favorite is not implemented yet (owner: Melike, task AF-03)")
+    if not isinstance(favorite, bool):
+        raise HTTPException(422, "Favorite must be a boolean")
+    state = db.load(session_id)
+    if state is None:
+        raise HTTPException(404, "Project session not found")
+    state.session.favorite = favorite
+    state.session.updated_at = utcnow()
+    db.save(state)
 
 
 def delete(db: Database, session_id: str) -> None:

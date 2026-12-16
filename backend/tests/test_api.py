@@ -222,15 +222,18 @@ def test_cancel_finished_project_is_409(api):
     assert "already completed" in r.json()["detail"]
 
 
-@pytest.mark.parametrize("method, path, task", [
-    ("patch", "/api/projects/{sid}", "AF-03"),   # update when Melike finishes AF-03
-])
-def test_not_built_yet_is_501_with_owner(api, method, path, task):
+def test_project_patch_updates_details_and_history(api):
     client, sid = api
-    kwargs = {"json": {"title": "New title"}} if method == "patch" else {}
-    r = getattr(client, method)(path.format(sid=sid), **kwargs)
-    assert r.status_code == 501
-    assert task in r.json()["detail"]
+    original = client.get(f"/api/projects/{sid}").json()["session"]
+    try:
+        response = client.patch(f"/api/projects/{sid}", json={"title": "New title", "favorite": True})
+        assert response.status_code == 200
+        session = client.get(f"/api/projects/{sid}").json()["session"]
+        assert (session["title"], session["favorite"]) == ("New title", True)
+        row = next(row for row in client.get("/api/projects/history").json() if row["id"] == sid)
+        assert (row["title"], bool(row["favorite"])) == ("New title", True)
+    finally:
+        client.patch(f"/api/projects/{sid}", json={"title": original["title"], "favorite": original["favorite"]})
 
 
 def test_benchmark_requests_are_listed(api):

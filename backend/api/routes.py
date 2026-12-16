@@ -172,14 +172,30 @@ def cancel_project(session_id: str):
 
 
 @router.patch("/projects/{session_id}")
-def update_project(session_id: str, body: dict):
+async def update_project(session_id: str, body: dict):
+    # Run without yielding on the same event loop as the orchestrator's saves.
+    if "favorite" in body and not isinstance(body["favorite"], bool):
+        raise HTTPException(422, "Favorite must be a boolean")
+    database = db()
     try:
         if "title" in body:
-            history.rename(db(), session_id, body["title"])
+            history.rename(database, session_id, body["title"])
         if "favorite" in body:
-            history.set_favorite(db(), session_id, bool(body["favorite"]))
+            history.set_favorite(database, session_id, body["favorite"])
     except NotImplementedError as exc:
         not_ready(exc)
+    live = _live.get(session_id)
+    if live is not None and ("title" in body or "favorite" in body):
+        saved = database.load(session_id)
+        if saved is None:
+            raise HTTPException(404, "Project session not found")
+        if "title" in body:
+            live.session.title = saved.session.title
+        if "favorite" in body:
+            live.session.favorite = saved.session.favorite
+        live.session.updated_at = saved.session.updated_at
+        # Keep any progress held only in memory when persisting the update.
+        database.save(live)
     return {"ok": True}
 
 

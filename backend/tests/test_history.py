@@ -6,7 +6,7 @@ from backend.api import routes
 from backend.core.state import ProjectState
 from backend.database import Database
 from backend.schemas.models import ProjectRequest, ProjectSession
-from backend.services.history import search
+from backend.services.history import rename, search, set_favorite
 
 
 @pytest.fixture
@@ -100,3 +100,68 @@ def test_history_api_rejects_malformed_favorite_filter(history_client):
     response = history_client.get("/api/projects/history", params={"favorite": "sometimes"})
 
     assert response.status_code == 422
+
+
+def test_rename_and_favorite_persist_without_losing_metadata(project_db):
+    before = project_db.load("pj_title")
+    rename(project_db, "pj_title", "  New title  ")
+    set_favorite(project_db, "pj_title", False)
+    after = Database(project_db.path).load("pj_title")
+    assert after.session.title == "New title"
+    assert after.session.favorite is False
+    assert after.session.updated_at >= before.session.updated_at
+    assert after.model_dump(exclude={"session"}) == before.model_dump(exclude={"session"})
+    assert after.session.model_dump(exclude={"title", "favorite", "updated_at"}) == before.session.model_dump(
+        exclude={"title", "favorite", "updated_at"}
+    )
+    set_favorite(project_db, "pj_title", True)
+    assert Database(project_db.path).load("pj_title").session.favorite is True
+
+
+@pytest.mark.parametrize("title", ["", "   ", "\t\n", None, 42, [], {}])
+def test_patch_rejects_invalid_titles_without_modifying_project(history_client, project_db, title):
+    before = project_db.load("pj_title")
+    response = history_client.patch("/api/projects/pj_title", json={"title": title, "favorite": False})
+    assert response.status_code == 422
+    assert project_db.load("pj_title") == before
+
+
+@pytest.mark.parametrize("body", [{"title": "New title"}, {"favorite": True}])
+def test_patch_missing_project_is_404(history_client, body):
+    assert history_client.patch("/api/projects/missing", json=body).status_code == 404
+
+
+def test_patch_updates_list_and_saved_state(history_client, project_db):
+    response = history_client.patch("/api/projects/pj_other", json={"title": "Renamed", "favorite": True})
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    rows = history_client.get("/api/projects/history", params={"q": "Renamed", "favorite": "true"}).json()
+    assert [row["id"] for row in rows] == ["pj_other"]
+    assert Database(project_db.path).load("pj_other").session.favorite is True
+    assert history_client.patch("/api/projects/pj_other", json={"favorite": False}).status_code == 200
+    assert Database(project_db.path).load("pj_other").session.favorite is False
+
+
+def test_patch_syncs_live_state_and_survives_later_save(history_client, project_db, monkeypatch):
+    live = project_db.load("pj_other")
+    live.fix_rounds = 2  # Progress not yet saved by the orchestrator.
+    monkeypatch.setitem(routes._live, "pj_other", live)
+    response = history_client.patch("/api/projects/pj_other", json={"title": "Live name", "favorite": True})
+    assert response.status_code == 200
+    assert (live.session.title, live.session.favorite) == ("Live name", True)
+    assert history_client.get("/api/projects/pj_other").json()["session"]["title"] == "Live name"
+    saved = project_db.load("pj_other")
+    assert saved.fix_rounds == 2
+    live.fix_rounds = 3
+    project_db.save(live)  # A subsequent orchestrator save.
+    saved = Database(project_db.path).load("pj_other")
+    assert (saved.session.title, saved.session.favorite, saved.fix_rounds) == ("Live name", True, 3)
+    assert any(row["id"] == "pj_other" for row in search(project_db, text="Live name", favorite=True))
+
+
+@pytest.mark.parametrize("favorite", ["false", 0, 1, None, [], {}])
+def test_patch_rejects_non_boolean_favorite_without_partial_update(history_client, project_db, favorite):
+    before = project_db.load("pj_title")
+    response = history_client.patch("/api/projects/pj_title", json={"title": "New title", "favorite": favorite})
+    assert response.status_code == 422
+    assert project_db.load("pj_title") == before
