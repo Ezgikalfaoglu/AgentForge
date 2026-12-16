@@ -22,7 +22,7 @@ export function projectPath(project: Pick<ProjectSession, 'id' | 'status'>): str
 
 export function projectDate(value: string): string {
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleDateString(undefined, {
+  return Number.isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleDateString('en-GB', {
     day: 'numeric', month: 'short', year: 'numeric',
   })
 }

@@ -53,7 +53,7 @@ export function ProjectCard({ project, update, remove }: {
     </Link>
     <div className="flex flex-1 flex-col gap-3 p-5">
       <div className="flex items-center justify-between gap-2">
-        <span className="help font-bold">{project.run_label === 'live' ? 'Live run' : 'Offline demo'} · {projectDate(project.updated_at)}</span>
+        <span className="help font-bold">{project.run_label === 'live' ? 'Live run' : 'Offline demo'} · {projectDate(project.created_at)}</span>
         <button type="button" disabled={busy} aria-label={`${project.favorite ? 'Remove from' : 'Add to'} favorites: ${project.title}`}
           aria-pressed={Boolean(project.favorite)} onClick={() => void change({ favorite: !project.favorite })}
           className="rounded-btn p-2 text-lemon-text hover:bg-lemon-tint disabled:opacity-50">
