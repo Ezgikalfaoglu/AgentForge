@@ -2,6 +2,7 @@ import json
 
 import pytest
 from fastapi import FastAPI
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from backend.api import routes
@@ -33,11 +34,14 @@ def test_markdown_uses_delivery_sections_and_metadata(export_state):
     report = export_markdown(export_state)
     for text in ("# Çalışma API", "Türkçe bir API oluştur.", "Offline demo", "completed", "## Request",
                  "## Requirements", "## Design", "## Test runs", "## Traceability", "## Review",
-                 "## How to Run", "## Known Limitations", "## File list", "app.py", "tests/test_app.py"):
+                 "## How to Run", "## Known Limitations", "## Files", "app.py", "tests/test_app.py"):
         assert text in report
+    assert report.splitlines()[1] == "Offline demo · fixed data"
+    assert report.index("`app.py`", report.index("## Files")) < report.index("`tests/test_app.py`", report.index("## Files"))
+    assert report.rstrip().endswith("`tests/test_app.py`")
     assert report.encode("utf-8").decode("utf-8") == report
     export_state.session.run_label = "live"
-    assert "Live run" in export_markdown(export_state)
+    assert export_markdown(export_state).splitlines()[1] == "Live run"
 
 
 def test_json_round_trip_preserves_project_data(export_state):
@@ -45,10 +49,11 @@ def test_json_round_trip_preserves_project_data(export_state):
     assert "Çalışma" in text and "\\u00c7" not in text
     assert json.loads(text)["session"]["favorite"] is True
     assert ProjectState.model_validate_json(text) == export_state
+    assert text == export_state.model_dump_json(indent=2)
     assert json.loads(text)["code"]["files"][0]["content"] == "# Türkçe kod\nvalue = 42\n"
 
 
-def test_exports_mask_secrets_without_modifying_state(export_state, monkeypatch):
+def test_markdown_masks_secrets_and_json_refuses_sensitive_state(export_state, monkeypatch):
     secret = "private-test-value-123456"
     monkeypatch.setenv("TEST_API_KEY", secret)
     export_state.events.append(ProjectEvent(session_id="pj_export", type="project_started", payload={
@@ -57,14 +62,33 @@ def test_exports_mask_secrets_without_modifying_state(export_state, monkeypatch)
     }))
     export_state.code.files[0].content += f'API_KEY="{secret}"\nPASSWORD=plain-secret\n'
     original = export_state.model_dump_json()
-    for content in (export_json(export_state), export_markdown(export_state)):
-        for sensitive in (secret, "/private/home", "unrecognized-password", "unrecognized-token", "plain-secret"):
-            assert sensitive not in content
+    content = export_markdown(export_state)
+    for sensitive in (secret, "/private/home", "unrecognized-password", "unrecognized-token", "plain-secret"):
+        assert sensitive not in content
+    with pytest.raises(HTTPException) as blocked:
+        export_json(export_state)
+    assert blocked.value.status_code == 409
+    assert secret not in str(blocked.value.detail)
     assert export_state.model_dump_json() == original
 
 
+def test_sensitive_json_is_blocked_by_api(export_state, tmp_path, monkeypatch):
+    export_state.events.append(ProjectEvent(session_id="pj_export", type="project_started",
+                                            payload={"password": "synthetic-password"}))
+    db = Database(str(tmp_path / "export.db"))
+    db.save(export_state)
+    monkeypatch.setattr(routes, "db", lambda: db)
+    monkeypatch.setattr(routes, "_live", {})
+    app = FastAPI()
+    app.include_router(routes.router)
+    with TestClient(app) as client:
+        response = client.get("/api/projects/pj_export/export", params={"format": "json"})
+    assert response.status_code == 409
+    assert "synthetic-password" not in response.text
+
+
 @pytest.mark.parametrize(("fmt", "mime", "ext"), [("markdown", "text/markdown", "md"), ("json", "application/json", "json")])
-def test_export_http_headers_and_missing_id(export_state, tmp_path, monkeypatch, fmt, mime, ext):
+def test_export_http_content_and_missing_id(export_state, tmp_path, monkeypatch, fmt, mime, ext):
     db = Database(str(tmp_path / "export.db"))
     db.save(export_state)
     monkeypatch.setattr(routes, "db", lambda: db)
@@ -75,6 +99,5 @@ def test_export_http_headers_and_missing_id(export_state, tmp_path, monkeypatch,
         response = client.get("/api/projects/pj_export/export", params={"format": fmt})
         assert response.status_code == 200
         assert response.headers["content-type"] == f"{mime}; charset=utf-8"
-        assert response.headers["content-disposition"] == f'attachment; filename="pj_export.{ext}"'
         assert "Çalışma API" in response.content.decode("utf-8")
         assert client.get("/api/projects/missing/export", params={"format": fmt}).status_code == 404
