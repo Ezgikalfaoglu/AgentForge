@@ -21,4 +21,11 @@ describe('project updates', () => {
       status: 404, message: 'Project session not found',
     } satisfies Partial<ApiError>)
   })
+
+  it.each([{ title: 'Renamed' }, { favorite: true }, { favorite: false }])('sends the requested change %j', async (changes) => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{"ok":true}'))
+    vi.stubGlobal('fetch', fetchMock)
+    await updateProject('pj_1', changes)
+    expect(fetchMock.mock.calls[0][1].body).toBe(JSON.stringify(changes))
+  })
 })
