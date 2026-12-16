@@ -18,7 +18,8 @@ Models: `backend/schemas/models.py` (Python) = `frontend/src/types/project.ts` (
 | GET | `/projects/{id}/review` | `Review`, `409` until ready | ready |
 | POST | `/projects/{id}/cancel` | `202 {id, status: "cancelling"}`; `409` when the project already ended (CA-03, below) | ready |
 | PATCH | `/projects/{id}` | body `{title?, favorite?}`, `501` until AF-03 | Melike |
-| DELETE | `/projects/{id}` | `501` until AF-04 | Melike |
+| DELETE | `/projects/{id}` | `{ok, undo_token, undo_expires_at}` (Unix seconds); 404 if missing | Melike |
+| POST | `/projects/{id}/undo-delete` | `{undo_token}` → `{ok, id}` within 5 seconds; 404 for unknown token, 410 after expiry | Melike |
 | GET | `/projects/{id}/export?format=json\|markdown\|package` | file text; package is a ZIP download, `501` until AF-07; `422` for any other format | Melike |
 | GET | `/benchmark/requests` | evaluation requests | ready |
 | POST | `/benchmark` | body `{run_id?, request_ids?, mode?: "quick"\|"deep", runs? ≥ 1}` → `202 {id}`; `422` offline mode, unknown request, bad id or body; `409` already running (CA-10, below) | ready |
