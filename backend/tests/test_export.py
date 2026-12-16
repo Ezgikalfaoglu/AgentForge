@@ -1,4 +1,9 @@
 import json
+import io
+import re
+import subprocess
+import sys
+import zipfile
 
 import pytest
 from fastapi import FastAPI
@@ -7,10 +12,13 @@ from fastapi.testclient import TestClient
 
 from backend.api import routes
 from backend.core.state import ProjectState
+from backend.core.orchestrator import Orchestrator
+from backend.core.sandbox import GUARD, sandbox_env
 from backend.database import Database
 from backend.schemas.events import ProjectEvent
-from backend.schemas.models import ProjectRequest, ProjectSession
-from backend.services.export import export_json, export_markdown
+from backend.schemas.models import ProjectRequest, ProjectSession, SourceFile
+from backend.services import delivery
+from backend.services.export import export_json, export_markdown, export_package
 
 
 @pytest.fixture
@@ -101,3 +109,93 @@ def test_export_http_content_and_missing_id(export_state, tmp_path, monkeypatch,
         assert response.headers["content-type"] == f"{mime}; charset=utf-8"
         assert "Çalışma API" in response.content.decode("utf-8")
         assert client.get("/api/projects/missing/export", params={"format": fmt}).status_code == 404
+
+
+def test_package_contents_and_unicode(export_state):
+    with zipfile.ZipFile(io.BytesIO(export_package(export_state))) as archive:
+        assert archive.testzip() is None
+        assert set(archive.namelist()) == set(export_state.all_files()) | {"DELIVERY.md", "session.json", "README.md"}
+        for path, content in export_state.all_files().items():
+            assert archive.read(path).decode("utf-8") == content
+        assert archive.read("DELIVERY.md").decode("utf-8") == delivery.to_markdown(export_state)
+        session = archive.read("session.json").decode("utf-8")
+        assert session == export_json(export_state)
+        assert ProjectState.model_validate_json(session) == export_state
+        readme = archive.read("README.md").decode("utf-8")
+        for text in (export_state.session.request.description, "Offline demo · fixed data",
+                     "python -m pip install pytest", "python -m pytest"):
+            assert text in readme
+        assert all(not path.startswith("/") and ".." not in path.split("/") for path in archive.namelist())
+
+
+@pytest.mark.parametrize("paths", [
+    ["../outside.py"], ["/absolute.py"], ["C:\\outside.py"], ["src/../outside.py"],
+    ["src\\file.py"], ["src//file.py"], [".env"], ["config/.env.production"],
+    ["keys/private.pem"], ["data/state.db"], ["CON.py"], ["README.md"], ["readme.MD"],
+    ["a.py", "A.py"], ["a.py", "a.py"], ["folder", "folder/file.py"],
+    ["café.py", "cafe\u0301.py"],
+])
+def test_package_rejects_unsafe_or_conflicting_paths(export_state, paths):
+    export_state.code.files = [SourceFile(path=path, content="example") for path in paths]
+    with pytest.raises(HTTPException) as blocked:
+        export_package(export_state)
+    assert blocked.value.status_code == 409
+
+
+def test_package_refuses_sensitive_contents(export_state, monkeypatch):
+    monkeypatch.setenv("TEST_API_KEY", "synthetic-private-value-12345")
+    export_state.code.files[0].content = "synthetic-private-value-12345"
+    with pytest.raises(HTTPException) as blocked:
+        export_package(export_state)
+    assert blocked.value.status_code == 409
+    export_state.code.files[0].content = "-----BEGIN PRIVATE KEY-----\nsynthetic\n-----END PRIVATE KEY-----"
+    with pytest.raises(HTTPException) as blocked:
+        export_package(export_state)
+    assert blocked.value.status_code == 409
+    export_state.code.files[0].content = '{"password": "synthetic-private-value"}'
+    with pytest.raises(HTTPException) as blocked:
+        export_package(export_state)
+    assert blocked.value.status_code == 409
+    export_state.code.files[0].content = "example"
+    export_state.session.request.description = 'Use {"password": "synthetic-private-value"} for testing.'
+    with pytest.raises(HTTPException) as blocked:
+        export_package(export_state)
+    assert blocked.value.status_code == 409
+
+
+def test_package_http_download(export_state, tmp_path, monkeypatch):
+    db = Database(str(tmp_path / "export.db"))
+    db.save(export_state)
+    monkeypatch.setattr(routes, "db", lambda: db)
+    monkeypatch.setattr(routes, "_live", {})
+    app = FastAPI()
+    app.include_router(routes.router)
+    with TestClient(app) as client:
+        response = client.get("/api/projects/pj_export/export", params={"format": "package"})
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/zip"
+    assert response.headers["content-disposition"] == 'attachment; filename="pj_export.zip"'
+    assert zipfile.is_zipfile(io.BytesIO(response.content))
+
+
+async def test_offline_package_runs_with_recorded_results(state, llm, settings, tmp_path):
+    result = await Orchestrator(state, llm, settings).run()
+    assert result.session.status == "completed" and result.last_run is not None
+    project, guard, home = (tmp_path / name for name in ("project", "guard", "home"))
+    for folder in (project, guard, home):
+        folder.mkdir()
+    (guard / "sitecustomize.py").write_text(GUARD, encoding="utf-8")
+    with zipfile.ZipFile(io.BytesIO(export_package(result))) as archive:
+        archive.extractall(project)
+    env = sandbox_env(project, guard, home)
+    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+    run = subprocess.run([sys.executable, "-m", "pytest", "-q"], cwd=project, env=env,
+                         capture_output=True, text=True, timeout=60)
+    output = run.stdout + run.stderr
+    passed = re.search(r"(\d+) passed", output)
+    failed = re.search(r"(\d+) failed", output)
+    assert run.returncode == 0, output
+    assert (int(passed.group(1)) if passed else 0) == result.last_run.passed
+    assert (int(failed.group(1)) if failed else 0) == result.last_run.failed
+    assert result.last_run.ok
+    assert ProjectState.model_validate_json((project / "session.json").read_text(encoding="utf-8")) == result

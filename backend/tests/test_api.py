@@ -1,6 +1,8 @@
 import asyncio
 import json
 import time
+import zipfile
+from io import BytesIO
 
 from fastapi.testclient import TestClient
 
@@ -96,12 +98,14 @@ def test_export_unknown_format_is_422(api):
     assert client.get(f"/api/projects/{sid}/export?format=pdf").status_code == 422
 
 
-def test_export_package_not_built_yet_is_501(api):
-    # Update when Melike finishes AF-07: then expect 200 and a ZIP file.
+def test_export_package_is_a_valid_zip(api):
     client, sid = api
     r = client.get(f"/api/projects/{sid}/export?format=package")
-    assert r.status_code == 501
-    assert "AF-07" in r.json()["detail"]
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(BytesIO(r.content)) as archive:
+        assert archive.testzip() is None
+        assert {"DELIVERY.md", "session.json", "README.md"} <= set(archive.namelist())
 
 
 # ---- Remaining routes: success, 409, 404, 501 (FS-09) ----------------------------------------------
