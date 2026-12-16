@@ -28,6 +28,7 @@ Her görev bitince PR başlığına görev kodunu yazın (örn. `QA-01 ...`), bu
 | QA-04 | Melike | P2 | ✅ ZIP dışa aktarma 501 dönüyor (AF-07) | 17 Ara 12:00 |
 | QA-05 | Melike | P3 | ✅ Sign in, Sign up, Onboarding, Settings hâlâ "Not built yet" (AF-08) | 17 Ara 18:00 |
 | QA-06 | Nisa | P3 | ✅ Font Google Fonts'tan yükleniyor, internet yoksa düşüyor | 17 Ara 18:00 |
+| QA-07 | Melike (Nisa onayıyla) | P3 | Settings ve onboarding'de seçilen varsayılan mod Home ekranında uygulanmıyor | 17 Ara 18:00 |
 
 ### QA-01 · Offline demo yanlış projeyi gösteriyor (Berfin)
 
@@ -82,3 +83,30 @@ Demo planında kitap kütüphanesi isteğinin canlı olarak tamamlanmış bir pr
 Plus Jakarta Sans `fonts.googleapis.com`'dan yükleniyor. Sunum salonunda internet yoksa uygulama yedek fonta düşer ve tasarım farklı görünür.
 
 **Bitti sayılır:** Font paket olarak (örn. `@fontsource/plus-jakarta-sans`) uygulamayla birlikte geliyor, internet kapalıyken de aynı görünüyor.
+
+### QA-07 · Varsayılan mod Home'da kullanılmıyor (Melike, Nisa onayıyla)
+
+**Adımlar:** Settings → Default mode → Deep → Save preferences (ya da onboarding 3. adımda Deep seç) → Home.
+
+**Sonuç:** Tercih tarayıcıya kaydediliyor (`components/settings/preferences.ts`) ama Home her zaman Quick ile açılıyor. `pages/Overview.tsx` içinde mod `useState('quick')` ile başlıyor, `readPreferences()` okunmuyor.
+
+**Bitti sayılır:** Home, kayıtlı varsayılan modla açılır; kullanıcı yine de Quick/Deep arasında geçiş yapabilir. Overview.tsx Nisa'nın dosyası, değişikliği o onaylasın. Demo bunu kullanmıyor; yetişmezse Settings'te "Home ekranında henüz uygulanmıyor" notu yeterli.
+
+## 17 Aralık · tüm ekranların tarayıcı testi
+
+Ortam: develop, offline mod, Chromium, 1280 ve 1440 px. 61 kontrol; QA-07 dışında hepsi geçti.
+
+| Ekran | Denenenler | Sonuç |
+|---|---|---|
+| Home | 15 karakter kontrolü, örnek istekler, Quick/Deep, bilinmeyen istekte offline mesajı, backend kapalıyken mesaj | ✅ |
+| Workspace | Canlı olay akışı, 5 adım, R1 7/9 → düzeltme → R2 9/9, sayfa yenileme, grafik filtreleri, düğüm seçimi, zoom/fit, Agent flow, üst linkler, `?node=` bağlantısı, Deep mod, iptal | ✅ (iptal API'den çalışıyor; arayüzde iptal butonu yok) |
+| Traceability | Durum sayıları, R1/R2 seçimi, "Why Failing?" detayı, arama, File list | ✅ |
+| Delivery | Özet kartlar, 5 sekme, v1/v2 ve diff (+3/−3), Show in canopy, Markdown/JSON/ZIP indirme, Refresh | ✅ ZIP açılıp pytest: 9 passed |
+| Observatory | Çağrı listesi, girdi/çıktı, token, Export trace | ✅ |
+| Benchmark Lab | Gerçek sonuçlar (%57 → %94), 3 grafik | ✅ |
+| Projects | Arama, boş sonuç mesajı, durum filtresi, favori (yenilemeden sonra da), yeniden adlandırma, silme + geri alma, Open delivery | ✅ |
+| Settings | Profil kaydı, backend bağlantısı (gerçek /api/health), reduce motion, API anahtarı görünmüyor | ✅ · varsayılan mod ❌ QA-07 |
+| Sign up / Sign in / Onboarding | Boş form hataları, şifre gücü, şifre tarayıcıda saklanmıyor, Show, Forgot password, 3 adım → Home, demo linki | ✅ |
+| Genel | 404, bilinmeyen proje id, 1280/1440 px'de yatay kayma yok, JavaScript hatası yok | ✅ |
+
+Konsoldaki 404/422/500 kayıtları testin kendisinden: bilinmeyen proje id, offline'da tanımsız istek ve backend'i bilerek kapattığımız adım.
