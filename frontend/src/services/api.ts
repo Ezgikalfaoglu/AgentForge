@@ -78,7 +78,12 @@ export interface BenchmarkSummary { run_id: string; source: 'summary' | 'results
 export const api = {
   health: () => call<{ status: string; mode: 'live' | 'offline' }>('/health'),
   startProject: (req: ProjectRequest) => call<{ id: string; run_label: string }>('/projects', { method: 'POST', body: JSON.stringify(req) }),
-  history: (q = '') => call<Array<Pick<ProjectSession, 'id' | 'title' | 'status' | 'run_label' | 'favorite' | 'created_at' | 'updated_at'>>>(`/projects/history?q=${encodeURIComponent(q)}`),
+  history: (q = '', status?: ProjectSession['status'], favorite?: boolean) => {
+    const params = new URLSearchParams({ q })
+    if (status !== undefined) params.set('status', status)
+    if (favorite !== undefined) params.set('favorite', String(favorite))
+    return call<Array<Pick<ProjectSession, 'id' | 'title' | 'status' | 'run_label' | 'favorite' | 'created_at' | 'updated_at'>>>(`/projects/history?${params}`)
+  },
   project: (id: string) => call<ProjectSummary>(`/projects/${id}`),
   /** build: the Build Canopy tree; agents: every agent call in order (RK-08 modes). */
   graph: (id: string, mode: 'build' | 'agents' = 'build') => call<ProjectGraph>(`/projects/${id}/graph${mode === 'build' ? '' : `?mode=${mode}`}`),
