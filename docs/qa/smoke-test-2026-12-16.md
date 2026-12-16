@@ -3,6 +3,8 @@
 Test edilen sürüm: `develop` · 4b93a9f (PR #36 dahil) · offline mod · 1280 px tarayıcı.
 Testi yapan: Ezginur (PM). Canlı mod (Groq) bu testte denenmedi.
 
+**16 Ara 23:40 kontrolü:** QA-01, 02, 04, 05, 06 develop'ta ve tekrar test edildi (745 test, tüm sayfalar hatasız). QA-03 demo bilgisayarında yapılacak, buradan doğrulanamaz.
+
 Her görev bitince PR başlığına görev kodunu yazın (örn. `QA-01 ...`), bu dosyada durumunu ✅ yapın.
 
 ## Çalışanlar ✅
@@ -21,11 +23,11 @@ Her görev bitince PR başlığına görev kodunu yazın (örn. `QA-01 ...`), bu
 | Kod | Sahip | Öncelik | Görev | Son tarih |
 |---|---|---|---|---|
 | QA-01 | Berfin | P1 · demo için şart | ✅ Offline demo, kitap kütüphanesi isteğine to-do cevapları veriyor | 17 Ara 12:00 |
-| QA-02 | Eda (Berfin, Azra ile) | P1 | Benchmark sayıları uygulamada, raporda ve slaytta farklı | 17 Ara 12:00 |
+| QA-02 | Eda (Berfin, Azra ile) | P1 | ✅ Benchmark sayıları uygulamada, raporda ve slaytta farklı | 17 Ara 12:00 |
 | QA-03 | Nisa | P1 | Demo bilgisayarına "Previously completed" canlı proje hazırla | 17 Ara 18:00 |
-| QA-04 | Melike | P2 | ZIP dışa aktarma 501 dönüyor (AF-07) | 17 Ara 12:00 |
-| QA-05 | Melike | P3 | Sign in, Sign up, Onboarding, Settings hâlâ "Not built yet" (AF-08) | 17 Ara 18:00 |
-| QA-06 | Nisa | P3 | Font Google Fonts'tan yükleniyor, internet yoksa düşüyor | 17 Ara 18:00 |
+| QA-04 | Melike | P2 | ✅ ZIP dışa aktarma 501 dönüyor (AF-07) | 17 Ara 12:00 |
+| QA-05 | Melike | P3 | ✅ Sign in, Sign up, Onboarding, Settings hâlâ "Not built yet" (AF-08) | 17 Ara 18:00 |
+| QA-06 | Nisa | P3 | ✅ Font Google Fonts'tan yükleniyor, internet yoksa düşüyor | 17 Ara 18:00 |
 
 ### QA-01 · Offline demo yanlış projeyi gösteriyor (Berfin)
 
