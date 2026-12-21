@@ -15,6 +15,7 @@ from ..config import get_settings
 from ..core.preview import known_secrets, mask_text
 from ..core.state import ProjectState, in_tests_folder
 from . import delivery
+from .app_runner import find_api_module, run_app_source
 
 _PRIVATE_FIELD = re.compile(
     r"^(?:.*[_-])?(?:api[_-]?key|secret|password|passwd|authorization|credential|"
@@ -124,6 +125,18 @@ def _package_paths(state: ProjectState) -> dict[str, str]:
     return state.all_files()
 
 
+def _app_files(state: ProjectState) -> dict[str, str]:
+    """static/index.html and run_app.py when the project has an app interface (see services/app_runner.py)."""
+    if not state.app_ui or not state.code:
+        return {}
+    module = find_api_module({f.path: f.content for f in state.code.files if not in_tests_folder(f.path)})
+    if module is None:
+        return {}
+    files = {f.path: f.content for f in state.app_ui.files}
+    files["run_app.py"] = run_app_source(module)
+    return files
+
+
 def export_package(state: ProjectState) -> bytes:
     files = _package_paths(state)
     session_json = export_json(state)
@@ -139,6 +152,17 @@ def export_package(state: ProjectState) -> bytes:
         "Install pytest from the project root:\n\n```bash\npython -m pip install pytest\n```\n\n"
         "Run the tests from the project root:\n\n```bash\npython -m pytest\n```\n"
     )
+    app = _app_files(state)
+    clash = {p.casefold() for p in app} & {p.casefold() for p in files}
+    if clash:
+        raise HTTPException(409, "ZIP export blocked because file names conflict.")
+    if app:
+        readme += (
+            "\n## Run the app\n\nThe team also wrote a web page for this API (static/index.html). "
+            "It is not covered by the tests.\n\n```bash\npython -m pip install fastapi uvicorn\npython run_app.py\n```\n\n"
+            "Then open http://127.0.0.1:8001/ui (API docs: http://127.0.0.1:8001/docs).\n"
+        )
+        files = {**files, **app}
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for path, content in files.items():

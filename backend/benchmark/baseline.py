@@ -104,6 +104,7 @@ class SingleAgentBaseline(Orchestrator):
     system = SYSTEM
     tests_run_by = "baseline"
     fixes_written_by = "baseline"
+    generate_app_ui = False
 
     def _make_agents(self, llm: BudgetedLLM) -> None:
         self.agent = BaselineAgent(llm)

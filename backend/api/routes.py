@@ -28,6 +28,8 @@ from ..core.traceability import traceability_warnings
 from ..database import Database
 from ..schemas.models import ProjectRequest, ProjectSession
 from ..services import export, history
+from ..services.app_runner import AppNotAvailable, app_ui_reason
+from ..services.app_runner import runner as app_runner
 from ..services.project_graph import GraphModeError, build_graph
 
 router = APIRouter(prefix="/api")
@@ -98,7 +100,22 @@ def get_project(session_id: str):
             "counts": {"stories": len(st.requirements.stories) if st.requirements else 0,
                        "files": len(st.code.files) if st.code else 0,
                        "tests": len(st.tests.coverage) if st.tests else 0,
-                       "runs": len(st.test_runs)}}
+                       "runs": len(st.test_runs)},
+            "app_ui": app_ui_info(st)}
+
+
+def app_ui_info(st: ProjectState) -> dict:
+    """Whether this project has an app interface, and why not when it has none."""
+    if st.app_ui:
+        return {"available": True, "files": [f.path for f in st.app_ui.files], "notes": st.app_ui.notes, "reason": None}
+    skipped = next((e for e in reversed(st.events) if e.type == "app_ui_skipped"), None)
+    if skipped:
+        reason = skipped.payload.get("reason")
+    elif st.session.status in ("queued", "running"):
+        reason = "The app interface is written after the review."
+    else:
+        reason = app_ui_reason(st) or "This project was built before AgentForge wrote app interfaces."
+    return {"available": False, "files": [], "notes": "", "reason": reason}
 
 
 @router.get("/projects/{session_id}/events")
@@ -214,6 +231,7 @@ async def update_project(session_id: str, body: dict):
 
 @router.delete("/projects/{session_id}")
 async def delete_project(session_id: str):
+    app_runner.stop(session_id)  # a deleted project's app stops too
     database = db()
     live = _live.get(session_id)
     if live is not None:
@@ -273,6 +291,30 @@ def export_project(session_id: str, format: Literal["json", "markdown", "package
         not_ready(exc)
     return Response(package, media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{session_id}.zip"'})
+
+
+# ---- app interface: run the generated web API with its page (services/app_runner.py) -----------------
+@router.get("/projects/{session_id}/app")
+def app_status(session_id: str):
+    st = get_state(session_id)
+    return {**app_runner.status(session_id), "app_ui": app_ui_info(st)}
+
+
+@router.post("/projects/{session_id}/app")
+def start_app(session_id: str):
+    st = get_state(session_id)
+    if st.session.status != "completed":
+        raise HTTPException(409, f"The project is {st.session.status}; only a completed project can be started.")
+    try:
+        return app_runner.start(st)
+    except AppNotAvailable as exc:
+        raise HTTPException(409, str(exc))
+
+
+@router.delete("/projects/{session_id}/app")
+def stop_app(session_id: str):
+    get_state(session_id)
+    return {"stopped": app_runner.stop(session_id)}
 
 
 # ---- benchmark (runner: Berfin, CA-10) -----------------------------------------------------------

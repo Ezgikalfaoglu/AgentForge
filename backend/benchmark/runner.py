@@ -171,7 +171,9 @@ async def _run_project(run_id: str, request: dict, text: str, system: str, n: in
         job.session_id = session_id
         if job.cancelled:  # cancelled between two projects
             request_cancel(session_id)
-        state = await SYSTEMS[system](state, llm, settings).run()
+        orch = SYSTEMS[system](state, llm, settings)
+        orch.generate_app_ui = False  # the app interface is not part of the measured comparison
+        state = await orch.run()
     except Exception as exc:  # noqa: BLE001 - e.g. the client could not be created: recorded, not raised
         state.session.status, state.session.error = "failed", f"{type(exc).__name__}: {exc}"
     finally:

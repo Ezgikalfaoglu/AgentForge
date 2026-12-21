@@ -8,7 +8,7 @@ Models: `backend/schemas/models.py` (Python) = `frontend/src/types/project.ts` (
 | GET | `/health` | `{status, mode, llm_configured}`; in offline mode also `offline_requests`, the only requests the offline demo can answer (QA-01) | ready |
 | POST | `/projects` | body `ProjectRequest` → `202 {id, run_label}`; `422` in offline mode when no fixture answers the request (the message lists the supported requests, nothing is saved) | ready |
 | GET | `/projects/history?q=&status=&favorite=` | project rows | ready (search: AF-02) |
-| GET | `/projects/{id}` | `{session, requirements, design, executions, fix_rounds, token_budget, counts}`. `token_budget` is the token limit for the project's mode (Quick or Deep, from `.env`) | ready |
+| GET | `/projects/{id}` | `{session, requirements, design, executions, fix_rounds, token_budget, counts, app_ui}`. `app_ui` = `{available, files, notes, reason}` (App interface, below). `token_budget` is the token limit for the project's mode (Quick or Deep, from `.env`) | ready |
 | GET | `/projects/{id}/events` | Server-Sent Events, replays past events first | ready |
 | GET | `/projects/{id}/graph?mode=build\|agents\|story&story=` | `ProjectGraph` built from the state. `build` (default): the build tree; `agents`: every agent call in order (agent flow, FS-04); `story`: one story's chain, needs `story=<id>`. Every node has `data.layer`. `422` unknown mode or story (RK-08) | ready |
 | GET | `/projects/{id}/code?version=` | `{versions, code, tests}`; `409` until code exists; `404` for a version that does not exist | ready |
@@ -20,7 +20,10 @@ Models: `backend/schemas/models.py` (Python) = `frontend/src/types/project.ts` (
 | PATCH | `/projects/{id}` | body `{title?, favorite?}` → `{ok: true}`; `422` empty title or non-boolean favorite; `404` unknown project (AF-03) | ready |
 | DELETE | `/projects/{id}` | `{ok, undo_token, undo_expires_at}` (Unix seconds); 404 if missing | ready |
 | POST | `/projects/{id}/undo-delete` | `{undo_token}` → `{ok, id}` within 5 seconds; 404 for unknown token, 410 after expiry | ready |
-| GET | `/projects/{id}/export?format=json\|markdown\|package` | file text; package is a ZIP download, `501` until AF-07; `422` for any other format | Melike |
+| GET | `/projects/{id}/export?format=json\|markdown\|package` | file text; package is a ZIP download (with `static/index.html` and `run_app.py` when the project has an app interface); `422` for any other format | Melike |
+| GET | `/projects/{id}/app` | `{status: "stopped"}` or `{status: "running", url, api_docs, port, started_at, stops_at}`, plus `app_ui` | ready |
+| POST | `/projects/{id}/app` | starts the generated API with its page → the running info above; `409` when the project is not completed, has no page, or its code fails the static safety check | ready |
+| DELETE | `/projects/{id}/app` | `{stopped}` | ready |
 | GET | `/benchmark/requests` | evaluation requests | ready |
 | POST | `/benchmark` | body `{run_id?, request_ids?, mode?: "quick"\|"deep", runs? ≥ 1}` → `202 {id}`; `422` offline mode, unknown request, bad id or body; `409` already running (CA-10, below) | ready |
 | GET | `/benchmark/{id}/results` | the result file (also while running); `404` no such run; `422` bad id (CA-10, below) | ready |
@@ -143,3 +146,22 @@ Each row is a `BenchmarkResult` (`run_id`, `request_id`, `system`, `metrics`) pl
 | `session_id`, `tokens`, `seconds`, `started_at`, `finished_at` | the full state is in `evaluation/results/<run_id>/states/<session_id>.json` |
 
 `metrics` comes from `benchmark/metrics.py` (`measure`): a value is `null` when it was not measured, never a guess.
+
+
+## App interface (web APIs)
+
+After the review, when the project is a FastAPI app and its last test run passed, the Developer writes one
+web page for it: `static/index.html` (`backend/agents/app_ui.py`, prompt `backend/prompts/app_ui.md`).
+
+- The page calls the API only with relative `fetch()` paths and loads nothing from outside; answers that break
+  this are refused and retried once, like every agent answer.
+- The step never fails a project. When it cannot run, an `app_ui_skipped` event gives the reason and the project
+  still completes. Tests, review and traceability are exactly the same with or without it.
+- The benchmark turns it off (`generate_app_ui = False`), so its numbers do not change.
+- The page is **not covered by pytest**. The App tab and the ZIP README say so.
+- `POST /projects/{id}/app` writes the final code and the page to a temporary folder and starts
+  `uvicorn _agentforge_app:app` on `127.0.0.1` with the test sandbox protections (no server variables or API
+  keys, network guard, temporary home). The page is served at `/ui` next to the API. An app stops after
+  15 minutes, when it is started again or stopped, when its project is deleted and when AgentForge stops;
+  at most 3 run at the same time.
+- In the ZIP, `python run_app.py` starts the same thing on port 8001.

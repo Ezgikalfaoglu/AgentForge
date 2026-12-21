@@ -26,6 +26,8 @@
 | package_ready | orchestrator | code file paths | |
 | project_completed / project_failed / project_cancelled | orchestrator | failed execution id (failed only); interrupted execution id (cancelled, if a step was running) | tests_ok, verdict / error, reason (`budget`, `timeout`, `error`, `save`), failed_agent, used + budget (reason `budget`) / note, interrupted_agent, interrupted_task (both `null` when cancelled between steps), completed_steps |
 | budget_warning | orchestrator | execution id that crossed the line | used, budget, remaining, percent, note. Sent once per project at 80% of the token budget |
+| app_ui_created | developer | `static/index.html` | notes. The web page for a tested web API, written after the review |
+| app_ui_skipped | developer | — | reason. No page: not a web API, tests did not pass, or the page could not be built (status `warning`). Never fails the project |
 
 Rules: events are published only when a real step finishes (no timers). The UI rebuilds the graph from
 `/graph` after events; it never invents nodes. Test statuses come only from real pytest runs.

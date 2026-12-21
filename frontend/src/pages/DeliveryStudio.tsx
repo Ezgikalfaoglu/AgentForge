@@ -31,6 +31,7 @@ import {
   TestsTab,
   ReviewTab,
 } from '../components/delivery/DeliveryTabs'
+import { AppTab } from '../components/delivery/AppTab'
 
 import type {
   ProjectSummary,
@@ -48,6 +49,7 @@ type TabName =
   | 'Code'
   | 'Tests'
   | 'Review'
+  | 'App'
 
 type CodeResponse =
   Awaited<ReturnType<typeof api.code>>
@@ -75,6 +77,7 @@ const tabs: TabName[] = [
   'Code',
   'Tests',
   'Review',
+  'App',
 ]
 
 
@@ -453,6 +456,11 @@ function ProjectDelivery({
           ? '✓'
           : '!'
         : '—',
+
+    App:
+      project.app_ui?.available
+        ? 'web page'
+        : '—',
   }
 
 
@@ -708,6 +716,16 @@ function ProjectDelivery({
           {activeTab === 'Review' && (
 
             <ReviewTab review={review} />
+
+          )}
+
+          {activeTab === 'App' && (
+
+            <AppTab
+              projectId={id}
+              info={project.app_ui ?? null}
+              completed={session.status === 'completed'}
+            />
 
           )}
 

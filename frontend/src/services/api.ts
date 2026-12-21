@@ -35,7 +35,15 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000): Pro
 export interface ProjectSummary {
   session: ProjectSession; requirements: Requirements | null; design: Design | null; executions: AgentExecution[]; fix_rounds: number; token_budget: number
   counts: { stories: number; files: number; tests: number; runs: number }
+  /** Older backends do not send it. */
+  app_ui?: AppInfo
 }
+
+/** The web page the Developer writes for a tested web API, after the review (backend/agents/app_ui.py). */
+export interface AppInfo { available: boolean; files: string[]; notes: string; reason: string | null }
+export type AppStatus =
+  | { status: 'stopped' }
+  | { status: 'running'; url: string; api_docs: string; port: number; started_at: number; stops_at: number }
 
 /** RK-06: where the QA agent's coverage map and its test files disagree (agent mistakes, not app errors). */
 export interface TraceWarning {
@@ -97,5 +105,8 @@ export const api = {
   benchmarkResults: (id: string) => call<BenchmarkResultFile>(`/benchmark/${id}/results`),
   benchmarkSummary: (id: string) => call<BenchmarkSummary>(`/benchmark/${id}/summary`),
   review: (id: string) => call<Review>(`/projects/${id}/review`),
+  appStatus: (id: string) => call<AppStatus & { app_ui: AppInfo }>(`/projects/${id}/app`),
+  startApp: (id: string) => call<AppStatus>(`/projects/${id}/app`, { method: 'POST' }, 30000),
+  stopApp: (id: string) => call<{ stopped: boolean }>(`/projects/${id}/app`, { method: 'DELETE' }),
   eventsUrl: (id: string) => `/api/projects/${id}/events`,
 }

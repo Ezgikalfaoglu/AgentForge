@@ -5,7 +5,8 @@ import type { ProjectEvent, RunLabel } from '../types/project'
 /** Every event type of docs/api-contracts/events.md (schema v1.0). */
 export const EVENT_TYPES = ['project_started', 'agent_started', 'agent_finished', 'requirements_created', 'story_created',
   'design_created', 'file_planned', 'code_generated', 'tests_written', 'test_run_completed', 'fix_round_started',
-  'review_completed', 'traceability_updated', 'package_ready', 'project_completed', 'project_failed', 'project_cancelled', 'budget_warning']
+  'review_completed', 'traceability_updated', 'package_ready', 'project_completed', 'project_failed', 'project_cancelled', 'budget_warning',
+  'app_ui_created', 'app_ui_skipped']
 
 /** After one of these the project is over, so the stream is closed. */
 export const FINAL_TYPES = ['project_completed', 'project_failed', 'project_cancelled']

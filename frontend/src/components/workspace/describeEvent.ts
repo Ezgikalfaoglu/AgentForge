@@ -43,6 +43,8 @@ export function describeEvent(e: ProjectEvent): FeedLine {
     case 'project_completed':    return line('Project finished')
     case 'project_failed':       return { who, warning: true, text: `Project failed: ${p.error ?? p.reason ?? 'unknown error'}` }
     case 'project_cancelled':    return line('Project cancelled')
+    case 'app_ui_created':       return line('Wrote a web page for the API (open it in Delivery → App)')
+    case 'app_ui_skipped':       return { who, warning: e.status === 'warning', text: `No app page: ${p.reason ?? 'not built'}` }
     default:                     return line(e.type.replaceAll('_', ' '))
   }
 }

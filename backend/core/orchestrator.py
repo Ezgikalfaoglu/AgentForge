@@ -2,7 +2,13 @@
 
 Flow:  Analyst -> Architect -> Developer -> QA writes tests -> run tests
        -> bounded fix loop: failed tests -> Developer fixes -> run tests (max 1 quick / 3 deep)
-       -> Reviewer -> traceability -> package ready
+       -> Reviewer -> traceability -> app interface (web APIs only) -> package ready
+
+App interface (optional last step): when the project is a FastAPI app and its tests passed, the
+Developer writes one web page for it (static/index.html, agents/app_ui.py). The step comes after the
+Reviewer, so tests, review and traceability are exactly what they were without it. It never fails the
+project: if it cannot be built (budget, time, invalid answer), an app_ui_skipped event says why and the
+project still completes. The benchmark turns it off (generate_app_ui = False) so its numbers do not change.
 
 Every step is an AgentExecution and publishes ProjectEvent records. No fixed timers:
 the UI only moves when a real step finishes.
@@ -46,6 +52,7 @@ import weakref
 from typing import Callable
 
 from ..agents.analyst import AnalystAgent
+from ..agents.app_ui import AppUIAgent
 from ..agents.architect import ArchitectAgent
 from ..agents.developer import DeveloperAgent
 from ..agents.qa import QAAgent
@@ -53,6 +60,7 @@ from ..agents.reviewer import ReviewerAgent
 from ..config import Settings
 from ..schemas.events import ProjectEvent
 from ..schemas.models import AgentExecution, utcnow
+from ..services.app_runner import app_ui_reason
 from .events import bus
 from .fix_loop import failing_tests, next_stop
 from .llm import MAX_CALL_WAIT_SECONDS, BudgetedLLM, BudgetExceeded
@@ -94,6 +102,7 @@ class Orchestrator:
     output_attempts = 2          # BaseAgent: first answer + one retry on invalid output
     retry_wait_seconds = MAX_CALL_WAIT_SECONDS  # most time one model call waits (network retries + rate limit)
     step_grace_seconds = 5.0     # added to every step limit for our own (non-model) work
+    generate_app_ui = True       # write a web page for web APIs after the review; off in the benchmark
 
     def __init__(self, state: ProjectState, llm: BudgetedLLM, settings: Settings,
                  save: Callable[[ProjectState], None] | None = None):
@@ -155,6 +164,7 @@ class Orchestrator:
         self.developer = DeveloperAgent(llm)
         self.qa = QAAgent(llm)
         self.reviewer = ReviewerAgent(llm)
+        self.app_ui = AppUIAgent(llm)
 
     # ---- events -------------------------------------------------------------------------
     def emit(self, type_: str, agent: str | None = None, status: str = "info", entity_ids=(), **payload) -> None:
@@ -280,6 +290,8 @@ class Orchestrator:
         await self._tests()
         await self._test_and_fix()
         await self._review()
+        if self.generate_app_ui:
+            await self._app_interface()
 
     def _fail(self, message: str, reason: str, **details) -> None:
         st = self.state
@@ -380,4 +392,25 @@ class Orchestrator:
         st.review = review
         self.emit("review_completed", "reviewer", "done" if review.verdict == "approve" else "warning",
                   verdict=review.verdict, comments=review.comments, security_notes=review.security_notes)
+        self.save(st)
+
+    async def _app_interface(self) -> None:
+        """Optional: one web page for a tested web API. Never fails the project (see the module docstring)."""
+        st = self.state
+        reason = app_ui_reason(st)
+        if reason:
+            self.emit("app_ui_skipped", "developer", "info", reason=reason)
+            return
+        try:
+            ui = await self.step("developer", "Write the app interface", self.app_ui, self.app_ui.run,
+                                 st.session.request, st.requirements, st.design, st.code)
+        except Cancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the interface is extra; the tested delivery stands without it
+            reason = str(exc) if not isinstance(exc, BudgetExceeded) else "The token budget was used up before the interface."
+            self.emit("app_ui_skipped", "developer", "warning", reason=f"The app interface could not be built: {reason}")
+            self.save(st)
+            return
+        st.app_ui = ui
+        self.emit("app_ui_created", "developer", "done", [f.path for f in ui.files], notes=ui.notes)
         self.save(st)

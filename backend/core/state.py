@@ -43,6 +43,8 @@ class ProjectState(BaseModel):
     executions: list[AgentExecution] = Field(default_factory=list)
     events: list[ProjectEvent] = Field(default_factory=list)
     fix_rounds: int = 0
+    app_ui: CodeBundle | None = Field(default=None, description="Web interface for a generated web API "
+                                      "(static/index.html). Written after the review; not covered by pytest.")
 
     @property
     def last_run(self) -> TestRun | None:

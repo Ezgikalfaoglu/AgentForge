@@ -45,8 +45,8 @@ describe('isFinal', () => {
 
 describe('EVENT_TYPES', () => {
   it('has the 18 types of the event contract, each once', () => {
-    expect(EVENT_TYPES).toHaveLength(18)
-    expect(new Set(EVENT_TYPES).size).toBe(18)
+    expect(EVENT_TYPES).toHaveLength(20)
+    expect(new Set(EVENT_TYPES).size).toBe(20)
   })
 
   it('listens to every final type, so the stream can close', () => {
